@@ -2,10 +2,20 @@ import { Decision } from "../schemas/decision.js";
 import { audit } from "../utils/audit.js";
 import { semanticRecall, EmbeddingsNotConfiguredError } from "../utils/embeddings.js";
 import type { ToolContext } from "../storage/adapter.js";
+import { findDecisions, type DecisionHit, RETRIEVAL_LABEL } from "../utils/decision-search.js";
+import { matchTopics, TOPIC_CAP } from "../utils/decision-keywords.js";
 
 interface CheckInput {
   proposed_action: string;
   entity_id?: string;
+  /**
+   * Scope guard: the similarity searches look only at the
+   * decisions being checked, so other projects' vectors never take the top
+   * slots. Set by the guard for named and linked calls.
+   */
+  guard_narrowed?: boolean;
+  /** The project the audit line is filed under when entity_id is not set (scope guard: the all_projects check in a linked folder). */
+  audit_entity?: string;
 }
 
 interface Conflict {
@@ -15,6 +25,15 @@ interface Conflict {
   decided_on: string;
   review_date: string;
   conflict_reason: string;
+  /**
+   * "conflict": a hard conflict (semantic evidence that the action matches a
+   * rejected option of the decision more than its chosen one). "caution":
+   * everything else (keyword heuristics without semantic confirmation, topic
+   * words, semantic relatedness). Read this, never the English reason text.
+   */
+  severity: "conflict" | "caution";
+  /** Hard conflicts only: the rejected-facet similarity that made it one (ranks the strongest first). */
+  rejected_similarity?: number;
 }
 
 // A proposed action that matches a decision's invalidate_if condition is NOT a
@@ -36,6 +55,9 @@ interface CheckResult {
   review_triggered: ReviewTrigger[];
   guidance: string;
   embeddings_error?: string;
+  /** Up to 3 active decisions related by keyword; only when entity_id was given and status is clear. */
+  related_active?: DecisionHit[];
+  retrieval?: string;
 }
 
 function escapeRegex(s: string): string {
@@ -57,6 +79,19 @@ function containsWord(text: string, token: string): boolean {
 }
 
 export async function checkDecision(input: CheckInput, ctx: ToolContext): Promise<CheckResult> {
+  const result = await checkDecisionCore(input, ctx);
+  // related_active only with an explicit project, only on "clear", never for connectors.
+  if (result.status === "clear" && input.entity_id && !ctx.source) {
+    const found = await findDecisions(input.entity_id, input.proposed_action, { k: 3 }, ctx);
+    if (found.hits.length > 0) {
+      result.related_active = found.hits;
+      result.retrieval = RETRIEVAL_LABEL;
+    }
+  }
+  return result;
+}
+
+async function checkDecisionCore(input: CheckInput, ctx: ToolContext): Promise<CheckResult> {
   const allDecisions = await ctx.storage.getDecisions(input.entity_id);
 
   const active = allDecisions.filter((d) => d.status === "active");
@@ -71,14 +106,16 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
   }
 
   const proposedLower = input.proposed_action.toLowerCase();
-  const proposedWords = proposedLower.split(/\s+/).filter((w) => w.length > 3);
 
   // Keyword heuristics collect suspicions; the directional semantic layer below
   // decides whether to promote them to a hard `conflict` (STOP) or drop them
   // when the proposed action actually aligns with the chosen direction.
   type KeywordFlag = { decision: Decision; reason: string };
   const keywordFlags = new Map<string, KeywordFlag>();
-  const topicCautions: Conflict[] = [];
+  // Topic matches (decision-keywords.ts): caution only. They never enter
+  // keywordFlags, so nothing can promote them to a conflict; with embeddings
+  // on they still stand (the keyword path is the floor, not a fallback).
+  const topicMatches = matchTopics(input.proposed_action, active);
 
   // Invalidation-condition keyword hits, collected independently of the conflict
   // layers below. A decision can be both a conflict AND a review trigger.
@@ -87,7 +124,6 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
 
   for (const decision of active) {
     const decisionLower = decision.decision.toLowerCase();
-    const whyLower = decision.why.toLowerCase();
 
     // Invalidation conditions ("what would make this false"). If the proposed
     // action resembles a condition the decision said should reopen it, flag it —
@@ -128,19 +164,7 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
       continue;
     }
 
-    // Layer 3: topic overlap → caution only (never promoted to conflict)
-    const decisionWords = decisionLower.split(/\s+/).filter((w) => w.length > 3);
-    const topicOverlap = proposedWords.filter((w) => decisionWords.includes(w) || containsWord(whyLower, w));
-    if (topicOverlap.length >= 3) {
-      topicCautions.push({
-        decision_id: decision.id,
-        decision: decision.decision,
-        why_it_was_decided: decision.why,
-        decided_on: decision.date,
-        review_date: decision.review_date,
-        conflict_reason: `Topic overlap detected. Verify this doesn't contradict the decision. Overlapping terms: ${topicOverlap.join(", ")}`,
-      });
-    }
+    // Topic overlap is matched once for all decisions (topicMatches above).
   }
 
   // Directional semantic layer — separates "matches rejected" from "matches chosen".
@@ -159,9 +183,11 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
   // This is the semantic-first safety net: catches decisions about the same topic
   // that share no keywords with the proposed action (the primary gap in prior logic).
   const contentHits = new Map<string, number>();
+  const scopeIds = input.guard_narrowed ? { keepIds: new Set(active.map((d) => d.id)) } : {};
 
   try {
     const rejectedMatches = await semanticRecall(input.proposed_action, {
+      ...scopeIds,
       sourceKind: "decision",
       facet: "rejected",
       k: 10,
@@ -170,6 +196,7 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
     for (const m of rejectedMatches) rejectedHits.set(m.source_id, m.similarity);
 
     const chosenMatches = await semanticRecall(input.proposed_action, {
+      ...scopeIds,
       sourceKind: "decision",
       facet: "chosen",
       k: 10,
@@ -178,6 +205,7 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
     for (const m of chosenMatches) chosenHits.set(m.source_id, m.similarity);
 
     const invalidateMatches = await semanticRecall(input.proposed_action, {
+      ...scopeIds,
       sourceKind: "decision",
       facet: "invalidate",
       k: 10,
@@ -186,6 +214,7 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
     for (const m of invalidateMatches) invalidateHits.set(m.source_id, m.similarity);
 
     const contentMatches = await semanticRecall(input.proposed_action, {
+      ...scopeIds,
       sourceKind: "decision",
       // No facet filter — searches all facets; dedup to max per decision below
       k: 12,
@@ -203,7 +232,7 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
   }
 
   const conflicts: Conflict[] = [];
-  const cautions: Conflict[] = [...topicCautions];
+  let cautions: Conflict[] = [];
 
   // Apply promotion / drop / hold to keyword-flagged decisions
   for (const [decisionId, flag] of keywordFlags) {
@@ -237,6 +266,8 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
       conflicts.push({
         ...base,
         conflict_reason: `${flag.reason} Semantic similarity: ${sims}.`,
+        severity: "conflict",
+        rejected_similarity: rejectedSim,
       });
     } else if (alignsChosen) {
       // Action aligns with chosen direction more than rejected — drop false positive
@@ -254,6 +285,7 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
       cautions.push({
         ...base,
         conflict_reason: `${flag.reason} ${reasonSuffix}`,
+        severity: "caution",
       });
     }
   }
@@ -281,6 +313,8 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
         decided_on: decision.date,
         review_date: decision.review_date,
         conflict_reason: `Proposed action semantically resembles a rejected alternative for this decision (${sims}). Verify intent before proceeding.`,
+        severity: "conflict",
+        rejected_similarity: sim,
       });
     } else {
       cautions.push({
@@ -290,6 +324,7 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
         decided_on: decision.date,
         review_date: decision.review_date,
         conflict_reason: `Proposed action semantically resembles a rejected alternative for this decision (${(sim * 100).toFixed(0)}% similarity, chosen similarity close — verify intent).`,
+        severity: "caution",
       });
     }
   }
@@ -316,9 +351,44 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
         decided_on: decision.date,
         review_date: decision.review_date,
         conflict_reason: `This decision is semantically related to the proposed action (${(sim * 100).toFixed(0)}% content similarity). Verify the action is compatible before proceeding.`,
+        severity: "caution",
       });
     }
   }
+
+  // Topic cautions, merged by decision id with the other layers: a decision
+  // already a conflict stays a conflict; one already a caution appears once,
+  // keeping its reason, and moves up with the ranked topic cautions (it was
+  // shown before this layer existed, so it is never capped). Ranked topic
+  // cautions come first; topic-only ones are capped at TOPIC_CAP.
+  const conflictIdsSoFar = new Set(conflicts.map((c) => c.decision_id));
+  const ranked: Conflict[] = [];
+  let topicLeftOut = 0;
+  let topicOnly = 0;
+  for (const m of topicMatches) {
+    if (conflictIdsSoFar.has(m.id)) continue;
+    const project = input.entity_id ? "" : ` Project: ${active.find((d) => d.id === m.id)!.entity_id}.`;
+    const words = `Shares topic words with this decision: ${m.shared.join(", ")} (keyword match${m.deferral ? "; this decision puts the work off" : ""}).${project}`;
+    const existing = cautions.findIndex((c) => c.decision_id === m.id);
+    if (existing >= 0) {
+      const [c] = cautions.splice(existing, 1);
+      ranked.push({ ...c, conflict_reason: `${c.conflict_reason} ${words}` });
+      continue;
+    }
+    if (topicOnly >= TOPIC_CAP) { topicLeftOut++; continue; }
+    topicOnly++;
+    const decision = active.find((d) => d.id === m.id)!;
+    ranked.push({
+      decision_id: decision.id,
+      decision: decision.decision,
+      why_it_was_decided: decision.why,
+      decided_on: decision.date,
+      review_date: decision.review_date,
+      conflict_reason: words,
+      severity: "caution",
+    });
+  }
+  cautions = [...ranked, ...cautions];
 
   // ── Review triggers ────────────────────────────────────────────────────────
   // A proposed action that matches a decision's invalidate_if condition is the
@@ -383,12 +453,16 @@ export async function checkDecision(input: CheckInput, ctx: ToolContext): Promis
     guidance = "No conflicts found with active decisions. Proceed.";
   }
 
+  if (topicLeftOut > 0) {
+    guidance += ` ${topicLeftOut} more decision(s) share topic words with this action and are not shown.`;
+  }
+
   if (embeddingsError) {
     guidance += ` Warning: embeddings provider failed during check (${embeddingsError}); semantic conflicts may be under-reported.`;
   }
 
   await audit("decision_check", "check", `${status}: "${input.proposed_action.slice(0, 100)}"`, {
-    entity_id: input.entity_id,
+    entity_id: input.entity_id ?? input.audit_entity,
     before: null,
     after: {
       status,

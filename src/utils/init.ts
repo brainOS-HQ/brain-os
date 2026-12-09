@@ -1,31 +1,13 @@
 import { mkdir, writeFile, readdir, copyFile, stat, readFile } from "fs/promises";
-import { join, dirname, relative, sep } from "path";
-import { existsSync, readdirSync, readFileSync } from "fs";
+import { join, dirname, relative, sep, isAbsolute } from "path";
+import { existsSync, readdirSync, readFileSync, lstatSync, realpathSync } from "fs";
 import { fileURLToPath } from "url";
 import { homedir } from "os";
+import { createHash } from "crypto";
 import { today } from "./staleness.js";
+import { COMMANDS } from "./commands.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-
-interface CommandSpec {
-  template: string;       // file in templates/commands/
-  rel: string;            // path relative to .claude/commands/
-  name: string;           // display name (e.g. "/brain:focus")
-}
-
-const COMMANDS: CommandSpec[] = [
-  { template: "brain.md",    rel: "brain.md",            name: "/brain" },
-  { template: "start.md",    rel: "brain/start.md",      name: "/brain:start" },
-  { template: "focus.md",    rel: "brain/focus.md",      name: "/brain:focus" },
-  { template: "queue.md",    rel: "brain/queue.md",      name: "/brain:queue" },
-  { template: "decide.md",   rel: "brain/decide.md",     name: "/brain:decide" },
-  { template: "reconcile.md", rel: "brain/reconcile.md", name: "/brain:reconcile" },
-  { template: "patterns.md", rel: "brain/patterns.md",   name: "/brain:patterns" },
-  { template: "retro.md",    rel: "brain/retro.md",      name: "/brain:retro" },
-  { template: "graph.md",    rel: "brain/graph.md",      name: "/brain:graph" },
-  { template: "strategy.md", rel: "brain/strategy.md",   name: "/brain:strategy" },
-  { template: "wrap.md",     rel: "brain/wrap.md",       name: "/brain:wrap" },
-];
 
 const TEMPLATE_MARKER = "# Brain OS";
 
@@ -171,8 +153,6 @@ interface HookInfo {
 
 interface HookTemplates {
   routingGuard: HookInfo;
-  precompact: HookInfo;
-  sessionEnd: HookInfo;
 }
 
 function getHookInfo(): HookTemplates {
@@ -181,14 +161,6 @@ function getHookInfo(): HookTemplates {
     routingGuard: {
       templatePath: join(hooksDir, "brain-os-routing-guard.py"),
       available: existsSync(join(hooksDir, "brain-os-routing-guard.py")),
-    },
-    precompact: {
-      templatePath: join(hooksDir, "brain-os-precompact.py"),
-      available: existsSync(join(hooksDir, "brain-os-precompact.py")),
-    },
-    sessionEnd: {
-      templatePath: join(hooksDir, "brain-os-sessionend.py"),
-      available: existsSync(join(hooksDir, "brain-os-sessionend.py")),
     },
   };
 }
@@ -215,6 +187,29 @@ interface AgentInstructionsResult {
   skipped_minimal: string[];
   canonical: string;          // where the Brain OS rules live (project-relative)
   needsIntegration: string[]; // preserved files with no Brain OS rules in them
+}
+
+// sha256 of each instruction template as shipped before "start" (0.11.x). A
+// file still byte-equal to one of these was written by Brain OS and never
+// edited, so it is refreshed; any other existing file is the user's and stays.
+const PRIOR_TEMPLATE_SHA256: Record<string, string[]> = {
+  "AGENTS.md": ["c0c2e584f6d71997e2d3b7f3a3a41714fda875311cb54a00633699de75cd158a"],
+  "CLAUDE.md": ["a1d283007271dc26c711147603ee741db8176e2257284ba0efcd9b5a6d1cf325"],
+  "copilot-instructions.md": ["9fd7eae8353f10df944b879349d38f2c9f4858dc152f749022f94fafa23145c3"],
+  "cursor-brain-os.mdc": ["02724dd8b0331d9ff93cbf8292ae898c74ccb62783bd24c0e89c92fd65a9c718"],
+  "windsurfrules": ["6ed90008b7186a9305aaa72115259527e8029e275b7bf03dc6dd275122da5a8d"],
+  "zed-rules.md": ["2d6fbe63b3cce65051c6affdce06e690c4ce59a3244bf65f8cf06461db7b84b2"],
+};
+function isUneditedPrior(template: string, path: string, targetDir: string): boolean {
+  try {
+    // a link may point outside the project: never write through it,
+    // nor through a linked folder on the way: the real file must be inside the real project
+    if (lstatSync(path).isSymbolicLink()) return false;
+    const rel = relative(realpathSync(targetDir), realpathSync(path));
+    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
+    const h = createHash("sha256").update(readFileSync(path)).digest("hex");
+    return (PRIOR_TEMPLATE_SHA256[template] ?? []).includes(h);
+  } catch { return false; }
 }
 
 // First line of the canonical template body; identifies an AGENTS.md written by Brain OS.
@@ -286,7 +281,7 @@ async function installAgentInstructions(
     const srcPath = join(templatesRoot, spec.template);
     if (!existsSync(srcPath)) continue;
     const destPath = join(targetDir, spec.destRel);
-    if (existsSync(destPath)) {
+    if (existsSync(destPath) && !isUneditedPrior(spec.template, destPath, targetDir)) {
       result.preserved.push(spec.displayName);
       if (!mentionsBrainOs(destPath)) result.needsIntegration.push(spec.displayName);
       continue;
@@ -387,6 +382,7 @@ export function planInit(targetDir: string, options: InitOptions = {}): InitPlan
       if (minimal && !spec.minimal) continue;
       if (!existsSync(join(templatesRoot, "agent-instructions", spec.template))) continue;
       const destPath = join(targetDir, spec.destRel);
+      if (existsSync(destPath) && isUneditedPrior(spec.template, destPath, targetDir)) { plan.refresh.push(spec.displayName); plan.writePaths.push(destPath); continue; }
       consider(destPath, spec.displayName);
       if (existsSync(destPath) && !mentionsBrainOs(destPath)) plan.needsIntegration.push(spec.displayName);
     }
@@ -452,9 +448,9 @@ export async function initBrain(targetDir: string, options: InitOptions = {}): P
   const output: string[] = [""];
 
   if (alreadyInitialized) {
-    output.push(`Brain OS already initialized at ${brainDir}`);
+    output.push(`BrainOS already initialized at ${brainDir}`);
   } else {
-    output.push("Brain OS initialized.");
+    output.push("BrainOS initialized.");
     output.push("");
     output.push(`  ${brainDir}/`);
     output.push("    entities/     : entity pulse files");
@@ -493,18 +489,18 @@ export async function initBrain(targetDir: string, options: InitOptions = {}): P
 
   if (protocol.projectInstalled || protocol.userInstalled || protocol.userPreserved) {
     output.push("");
-    output.push("Brain OS Protocol installed:");
+    output.push("BrainOS Protocol installed:");
     if (protocol.projectInstalled) output.push(`    ${protocol.projectPath}  (project)`);
     if (protocol.userInstalled) output.push(`    ${protocol.userPath}  (user, new)`);
     if (protocol.userPreserved) output.push(`    ${protocol.userPath}  (user, preserved)`);
-    output.push("    Routing rules for every Brain OS slash command. Skills read this first.");
+    output.push("    Routing rules for every BrainOS slash command. Skills read this first.");
   }
 
   if (agents.installed.length > 0 || agents.preserved.length > 0) {
     output.push("");
     if (agents.installed.length > 0) {
       output.push(`Subagent installed: ${agents.installed.join(", ")}`);
-      output.push("    Use when delegating Brain OS work to a subagent (Task tool with subagent_type=brain-os-mode).");
+      output.push("    Use when delegating BrainOS work to a subagent (Task tool with subagent_type=brain-os-mode).");
     }
     if (agents.preserved.length > 0) {
       output.push(`Subagent already present (preserved): ${agents.preserved.join(", ")}`);
@@ -537,7 +533,7 @@ export async function initBrain(targetDir: string, options: InitOptions = {}): P
     output.push("Agent instructions skipped (--no-agent-instructions).");
   }
 
-  if (hook.routingGuard.available || hook.precompact.available || hook.sessionEnd.available) {
+  if (hook.routingGuard.available) {
     output.push("");
     output.push("Optional hooks available (opt-in):");
   }
@@ -547,20 +543,9 @@ export async function initBrain(targetDir: string, options: InitOptions = {}): P
     output.push(`    ${hook.routingGuard.templatePath}`);
     output.push("    Add to .claude/settings.local.json under hooks.PreToolUse");
   }
-  if (hook.precompact.available) {
-    output.push("");
-    output.push("  Compact checkpoint — saves session state before context compaction (Claude Code):");
-    output.push(`    ${hook.precompact.templatePath}`);
-    output.push("    Add to .claude/settings.local.json under hooks.PreCompact");
-    output.push("    /wrap will surface and confirm checkpoints before writing to memory.");
-  }
-  if (hook.sessionEnd.available) {
-    output.push("");
-    output.push("  Session-end checkpoint — saves state when a session ends without a wrap (Claude Code):");
-    output.push(`    ${hook.sessionEnd.templatePath}`);
-    output.push("    Add to .claude/settings.local.json under hooks.SessionEnd");
-    output.push("    /start will surface unconfirmed checkpoints next session for review.");
-  }
+  output.push("");
+  output.push("Automatic start note, checkpoints and kept messages after a crash for Claude Code, Codex and Cursor:");
+  output.push("  run `npx brain-os setup` in this folder (it shows every change and asks first).");
 
   if (surface === "mcp") {
     output.push("");
@@ -579,7 +564,7 @@ export async function initBrain(targetDir: string, options: InitOptions = {}): P
   output.push("  focus_get, pattern_detect, semantic_recall, audit_log,");
   output.push("  memory_check, memory_commit, plan_set/add/advance/read");
   output.push("");
-  output.push("Thanks for installing Brain OS!");
+  output.push("Thanks for installing BrainOS!");
   output.push("If it's useful to you, a GitHub star would mean a lot:");
   output.push("  https://github.com/brainOS-HQ/brain-os");
   output.push("Feedback, ideas, or bugs → https://github.com/brainOS-HQ/brain-os/issues");

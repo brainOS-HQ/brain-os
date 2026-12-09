@@ -98,7 +98,7 @@ test("risk_assess: literal git push remains confirmation-gated", async () => {
   assert.equal(result.requires_confirmation, true);
 });
 
-test("SEC-24 risk_assess: an action no rule matches is 'not assessed', never 'low' or 'allow'", async () => {
+test("risk_assess: an action no rule matches is 'not assessed', never 'low' or 'allow'", async () => {
   const { guardAction } = await import("../dist/tools/action-guard.js");
   const action = "rename the helper function in utils";
   const result = await assessRisk({ proposed_action: action });
@@ -116,13 +116,13 @@ test("SEC-24 risk_assess: an action no rule matches is 'not assessed', never 'lo
   assert.match(guard.message, /not approval/);
 });
 
-test("SEC-24 risk_assess: a public target with an unrecognised verb is 'not assessed', not 'low'", async () => {
+test("risk_assess: a public target with an unrecognised verb is 'not assessed', not 'low'", async () => {
   const result = await assessRisk({ proposed_action: "sync the notes", target_visibility: "public" });
   assert.equal(result.pre_filter_skipped, false, "a public target always gets the full analysis");
   assert.equal(result.risk_level, "not_assessed");
 });
 
-test("SEC-24 risk_assess + action_guard: destructive actions are never allowed without asking", async () => {
+test("risk_assess + action_guard: destructive actions are never allowed without asking", async () => {
   const { guardAction } = await import("../dist/tools/action-guard.js");
   const destructive = [
     "rm -f important.db",
@@ -155,7 +155,7 @@ test("SEC-24 risk_assess + action_guard: destructive actions are never allowed w
   assert.equal(safeDelete.risk_level, "not_assessed");
 });
 
-test("SEC-24 risk_assess: edits inside a file, billing words and curl -f / -t are not flagged", async () => {
+test("risk_assess: edits inside a file, billing words and curl -f / -t are not flagged", async () => {
   const notFlagged = [
     "remove X from this file",
     "remove the unused import from the parser file",
@@ -196,7 +196,7 @@ test("SEC-24 risk_assess: edits inside a file, billing words and curl -f / -t ar
   }
 });
 
-test("SEC-24 risk_assess: rm is flagged with flags and no target, through xargs, and after '--' (regression vs 0.11.0)", async () => {
+test("risk_assess: rm is flagged with flags and no target, through xargs, and after '--' (regression vs 0.11.0)", async () => {
   const { guardAction } = await import("../dist/tools/action-guard.js");
   for (const action of ["find . | xargs rm -rf", "run rm -rf", "rm -f -- -file"]) {
     const result = await assessRisk({ proposed_action: action });
@@ -208,7 +208,7 @@ test("SEC-24 risk_assess: rm is flagged with flags and no target, through xargs,
   }
 });
 
-test("SEC-24 risk_assess: a credential word counts only when the command sends data or copies files", async () => {
+test("risk_assess: a credential word counts only when the command sends data or copies files", async () => {
   const downloads = [
     "curl https://example.com/api/token",
     "wget https://example.com/certs/ca.pem",
@@ -231,7 +231,7 @@ test("SEC-24 risk_assess: a credential word counts only when the command sends d
   }
 });
 
-test("SEC-24 risk_assess: each added destructive rule is flagged", async () => {
+test("risk_assess: each added destructive rule is flagged", async () => {
   const cases = [
     "git checkout -f",
     "git checkout main -- src/app.ts",
@@ -258,7 +258,7 @@ test("SEC-24 risk_assess: each added destructive rule is flagged", async () => {
   }
 });
 
-test("SEC-24 risk_assess: dry runs, unstaging and plain branch switches are not flagged", async () => {
+test("risk_assess: dry runs, unstaging and plain branch switches are not flagged", async () => {
   const harmless = [
     "git clean -n",
     "git clean -nd",
@@ -492,7 +492,7 @@ test("configured but missing OpenAI provider fails with an install action", asyn
   `;
 
   const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-    env: { ...process.env, BRAIN_EMBEDDINGS: "openai", OPENAI_API_KEY: "test-key" },
+    env: { ...process.env, BRAIN_EMBEDDINGS: "openai", OPENAI_API_KEY: "test-key", DO_NOT_TRACK: "1" },
     encoding: "utf8",
   });
   const info = JSON.parse(out);
@@ -510,7 +510,7 @@ test("local embeddings fail closed while the provider has unresolved High adviso
     console.log(JSON.stringify(await getProviderInfo()));
   `;
   const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-    env: { ...process.env, BRAIN_EMBEDDINGS: "local" },
+    env: { ...process.env, BRAIN_EMBEDDINGS: "local", DO_NOT_TRACK: "1" },
     encoding: "utf8",
   });
   const info = JSON.parse(out);
@@ -841,15 +841,15 @@ test("context_resolve: alias match resolves the entity", async () => {
 
 test("context_resolve: more specific alias disambiguates shared display names", async () => {
   await seedEntity("ctx-acme-voice", "Ctx Acme", { aliases: ["ctx acme app", "ctx acme voice"] });
-  await seedEntity("ctx-acme-life", "Ctx Acme", { aliases: ["ctx acme life", "ctx acme hackathon"] });
+  await seedEntity("ctx-acme-life", "Ctx Acme", { aliases: ["ctx acme life", "ctx acme offsite"] });
 
   const app = await resolveContext({ user_message: "work on ctx acme app" });
   assert.equal(app.entity_id, "ctx-acme-voice", "specific app alias should beat the shared display name");
   assert.equal(app.signal, "user_mention");
 
-  const hackathon = await resolveContext({ user_message: "work on ctx acme hackathon" });
-  assert.equal(hackathon.entity_id, "ctx-acme-life", "specific hackathon alias should beat the shared display name");
-  assert.equal(hackathon.signal, "user_mention");
+  const offsite = await resolveContext({ user_message: "work on ctx acme offsite" });
+  assert.equal(offsite.entity_id, "ctx-acme-life", "specific offsite alias should beat the shared display name");
+  assert.equal(offsite.signal, "user_mention");
 
   const bare = await resolveContext({ user_message: "work on Ctx Acme" });
   assert.equal(bare.entity_id, null, "bare shared display name should still ask");
@@ -955,7 +955,7 @@ test("project_evidence_scan: extracts next move, human gate, dirty file; mutates
   );
 
   // Snapshot the ambient repo HEAD (the repo this test process runs inside, or an
-  // ambient GIT_DIR). A fixture git op must NEVER touch it — see 2026-07-20.
+  // ambient GIT_DIR). A fixture git op must NEVER touch it.
   const ambientHead = () => {
     try {
       return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -1002,7 +1002,7 @@ test("project_evidence_scan: extracts next move, human gate, dirty file; mutates
   assert.equal(readdirSync(repo).sort().join(","), repoBefore, "scan must not add/remove repo files");
   assert.equal(readdirSync(join(tmpBrain, "entities")).length, brainBefore, "scan must not write Brain OS state");
 
-  // Leak guard (2026-07-20): neither the fixture nor the scan may commit to the
+  // Leak guard: neither the fixture nor the scan may commit to the
   // repo this test runs inside — even under an ambient GIT_DIR.
   assert.equal(ambientHead(), parentHeadBefore, "evidence-scan test must not mutate the ambient/parent repo HEAD");
 
@@ -1031,7 +1031,7 @@ test("project_evidence_scan: git isolation strips every inherited GIT_* variable
   assert.equal(sanitizedGitEnv({ GIT_NO_LAZY_FETCH: "0" }).GIT_NO_LAZY_FETCH, "1", "an inherited value cannot switch lazy fetching back on");
 });
 
-test("SEC-34 project_evidence_scan / operational_state_check: programs named in the scanned folder's Git config never run", { skip: process.platform === "win32" }, async () => {
+test("project_evidence_scan / operational_state_check: programs named in the scanned folder's Git config never run", { skip: process.platform === "win32" }, async () => {
   const { execFileSync } = await import("node:child_process");
   const { writeFileSync, chmodSync, existsSync: exists, utimesSync } = await import("node:fs");
   const repo = mkdtempSync(join(tmpdir(), "brain-evscan-hostile-"));
@@ -1073,7 +1073,7 @@ test("SEC-34 project_evidence_scan / operational_state_check: programs named in 
   rmSync(repo, { recursive: true, force: true });
 });
 
-test("SEC-34 project_evidence_scan: a content filter defined in the worktree config (config.worktree) never runs", { skip: process.platform === "win32" }, async () => {
+test("project_evidence_scan: a content filter defined in the worktree config (config.worktree) never runs", { skip: process.platform === "win32" }, async () => {
   const { execFileSync } = await import("node:child_process");
   const { writeFileSync, chmodSync, existsSync: exists, utimesSync } = await import("node:fs");
   const repo = mkdtempSync(join(tmpdir(), "brain-evscan-wtconfig-"));
@@ -1114,7 +1114,7 @@ test("SEC-34 project_evidence_scan: a content filter defined in the worktree con
   rmSync(repo, { recursive: true, force: true });
 });
 
-test("SEC-34 project_evidence_scan: a promisor remote's uploadpack program never runs for a missing object", { skip: process.platform === "win32" }, async () => {
+test("project_evidence_scan: a promisor remote's uploadpack program never runs for a missing object", { skip: process.platform === "win32" }, async () => {
   const { execFileSync } = await import("node:child_process");
   const { writeFileSync, chmodSync, existsSync: exists } = await import("node:fs");
   const repo = mkdtempSync(join(tmpdir(), "brain-evscan-promisor-"));
@@ -1166,7 +1166,7 @@ test("SEC-34 project_evidence_scan: a promisor remote's uploadpack program never
   rmSync(markerDir, { recursive: true, force: true });
 });
 
-test("SEC-34 older Git (before 2.45): a folder with a promisor remote gets no Git commands from either tool", { skip: process.platform === "win32" }, async () => {
+test("older Git (before 2.45): a folder with a promisor remote gets no Git commands from either tool", { skip: process.platform === "win32" }, async () => {
   const { execFileSync } = await import("node:child_process");
   const { writeFileSync, chmodSync, existsSync: exists } = await import("node:fs");
   const OLD_GIT = "git version 2.44.0";
@@ -1224,7 +1224,7 @@ test("SEC-34 older Git (before 2.45): a folder with a promisor remote gets no Gi
   rmSync(markerDir, { recursive: true, force: true });
 });
 
-test("SEC-33 project_evidence_scan: symlinked state files are skipped and reads are capped", { skip: process.platform === "win32" }, async () => {
+test("project_evidence_scan: symlinked state files are skipped and reads are capped", { skip: process.platform === "win32" }, async () => {
   const { writeFileSync, symlinkSync: link } = await import("node:fs");
   const repo = mkdtempSync(join(tmpdir(), "brain-evscan-links-"));
   const outside = mkdtempSync(join(tmpdir(), "brain-evscan-outside-"));
@@ -1517,7 +1517,7 @@ test("decision_check: unrelated action against a decision with invalidate_if →
   assert.equal(r.status, "clear");
 });
 
-test("focus_get: overdue decisions surface as review_debt with a /reconcile hint", async () => {
+test("focus_get: overdue decisions surface as review_debt with a reconcile command hint", async () => {
   await seedEntity("fd-debt", "Focus Debt", { momentum: "high", priority: "high", next_move: "ship it" });
   await logDecision({
     entity_id: "fd-debt",
@@ -1529,7 +1529,8 @@ test("focus_get: overdue decisions surface as review_debt with a /reconcile hint
   const r = await getFocus(undefined, 3, { entity_id: "fd-debt" });
   assert.ok(r.review_debt, "review_debt should be present when overdue decisions exist");
   assert.equal(r.review_debt.count, 1);
-  assert.ok(r.review_debt.hint.includes("/reconcile"), "hint should point at /reconcile");
+  // Keyword for every client, plus the name init installs in Claude Code.
+  assert.ok(r.review_debt.hint.includes("the reconcile command (/brain:reconcile in Claude Code)"), "hint should name the reconcile command");
 });
 
 test("focus_get: no overdue decisions → review_debt is null", async () => {
@@ -1613,11 +1614,12 @@ test("decision_review: surfaces assumptions + invalidate_if and prompts to test 
   assert.ok(r.notes.some((n) => n.includes("invalidate_if")), "should prompt the reviewer to test invalidation conditions");
 });
 
-// ── Auto-wrap: wrap_check + wrap_auto (v0.9.0) ──
+// ── Auto-wrap: wrap_check + the 0.12.0 wrap ledger ──
+// (The old one-step wrap_auto was replaced by wrap_prepare → wrap_auto → wrap_undo;
+// its full behaviour is covered in tests/auto-wrap.mjs.)
 const { checkWrapStatus } = await import("../dist/tools/wrap-check.js");
-const { wrapAuto: _wrapAuto } = await import("../dist/tools/wrap-auto.js");
+const W = await import("../dist/tools/wrap-ledger.js");
 const { setSessionId } = await import("../dist/utils/audit.js");
-const wrapAuto = (input) => _wrapAuto(input, ctx);
 
 test("wrap_check: detects unwrapped activity and resets after a wrap marker", async () => {
   setSessionId("wrapcheck-test");
@@ -1632,53 +1634,13 @@ test("wrap_check: detects unwrapped activity and resets after a wrap marker", as
   assert.ok(after.unwrapped_count >= 5, `expected >=5, got ${after.unwrapped_count}`);
   assert.equal(after.recommend_wrap, true);
 
-  // a session_wrapped marker (logged by wrap_auto) moves the boundary forward
-  await wrapAuto({ entity_id: "wcheck-ent-0", summary: "auto wrap", session_id: "wrapcheck-test", next_move: "next" });
+  // a session_wrapped marker (logged by an applied automatic wrap) moves the boundary forward
+  const prep = await W.wrapPrepare("wcheck-ent-0", "wrapcheck-test");
+  assert.equal(prep.status, "prepared");
+  const done = await W.applyRoutineWrap({ prepare_id: prep.prepare_id, entity_id: "wcheck-ent-0", session_id: "wrapcheck-test", trigger: "sessionend", next_move: "next" });
+  assert.equal(done.status, "applied");
   const reset = await checkWrapStatus(ctx, { session_id: "wrapcheck-test" });
   assert.equal(reset.unwrapped_count, 0, `expected reset to 0, got ${reset.unwrapped_count}`);
-});
-
-test("wrap_auto: applies low-risk fields, stages high-risk for review, trusts nothing unseen", async () => {
-  await updateEntity("wauto-ent", { name: "WAuto", status: "active", mode: "active" });
-
-  const res = await wrapAuto({
-    entity_id: "wauto-ent",
-    summary: "did some work",
-    next_move: "ship the thing",
-    evidence_of_progress: "built Y",
-    open_questions: ["is X done?"],
-    pending_review: {
-      status: "blocked on review",
-      mode: "parked",
-      mode_reason: "waiting",
-      decisions: [{ decision: "use Z", why: "faster" }],
-    },
-    trigger: "sessionend",
-  });
-
-  assert.equal(res.confirmed, false);
-  assert.ok(res.applied.length >= 1, "low-risk changes should be applied");
-  assert.ok(res.staged.length >= 1, "high-risk items should be staged");
-  assert.ok(res.pending_id, "a pending record id should be returned");
-
-  // low-risk applied to the live entity
-  const ent = await ctx.storage.getEntity("wauto-ent");
-  assert.equal(ent.next_move, "ship the thing");
-  assert.ok(ent.evidence_of_progress.includes("built Y"));
-  assert.ok(ent.open_questions.some((q) => q.includes("is X done")));
-
-  // high-risk NOT applied — status/mode stay as they were
-  assert.equal(ent.mode, "active", "mode must NOT be auto-changed to parked");
-  assert.equal(ent.status, "active", "status must NOT be auto-changed");
-
-  // staged record persisted as unconfirmed
-  const { readFileSync } = await import("node:fs");
-  const raw = readFileSync(join(tmpBrain, "sessions", `${res.pending_id}.json`), "utf-8");
-  const staged = JSON.parse(raw);
-  assert.equal(staged.confirmed, false);
-  assert.equal(staged.type, "auto_wrap");
-  assert.equal(staged.pending_review.mode, "parked");
-  assert.deepEqual(staged.pending_review.decisions, [{ decision: "use Z", why: "faster" }]);
 });
 
 test("entity_update: status-only update applies even when the new value is shorter", async () => {
@@ -1725,7 +1687,7 @@ test("store resolution fails closed: no silent .brain/ creation in a storeless c
   delete env.BRAIN_DIR;
   const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd: storelessCwd,
-    env,
+    env: { ...env, DO_NOT_TRACK: "1" },
     encoding: "utf-8",
   }).trim();
 
@@ -1918,7 +1880,7 @@ test("brain_setup: an AGENTS.md written by Brain OS stays canonical", async () =
   rmSync(proj, { recursive: true, force: true });
 });
 
-test("SEC-05 workflows: every workflow limits the token to read-only repository access", async () => {
+test("workflows: every workflow limits the token to read-only repository access", async () => {
   const { readdirSync } = await import("node:fs");
   const dir = new URL("../.github/workflows/", import.meta.url);
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
@@ -1969,7 +1931,7 @@ function workflowPermissionProblems(file, raw) {
   return problems;
 }
 
-test("SEC-05 workflows: the OIDC exception is exact, and comments cannot hide a write scope", () => {
+test("workflows: the OIDC exception is exact, and comments cannot hide a write scope", () => {
   const dir = new URL("../.github/workflows/", import.meta.url);
   const publish = readFileSync(new URL(OIDC_WORKFLOW, dir), "utf8");
   const audit = readFileSync(new URL("audit.yml", dir), "utf8");
@@ -2005,7 +1967,7 @@ test("SEC-05 workflows: the OIDC exception is exact, and comments cannot hide a 
   broken("audit.yml", swap(audit, "permissions:\n  contents: read\n", "permissions:\n  contents: read\n  issues: write # hidden\n"), /write scope not allowed: issues/);
 });
 
-test("SEC-42 SECURITY.md: names the current release line as active and states the outbound network calls", () => {
+test("SECURITY.md: names the current release line as active and states the outbound network calls", () => {
   const text = readFileSync(new URL("../SECURITY.md", import.meta.url), "utf8");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const [major, minor] = pkg.version.split(".");
@@ -2017,7 +1979,7 @@ test("SEC-42 SECURITY.md: names the current release line as active and states th
   assert.match(text, /BrainOS Cloud/, "must say where Cloud issues are reported");
 });
 
-test("SEC-34 trusted folder: every tool that runs Git on root_path, and SECURITY.md, say it must be a folder you trust", () => {
+test("trusted folder: every tool that runs Git on root_path, and SECURITY.md, say it must be a folder you trust", () => {
   const server = readFileSync(new URL("../src/server.ts", import.meta.url), "utf8");
   for (const tool of ["project_evidence_scan", "operational_state_check", "decision_review"]) {
     const start = server.indexOf(`"${tool}",`);

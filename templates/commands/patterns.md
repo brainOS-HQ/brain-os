@@ -14,9 +14,9 @@ Arguments: `$ARGUMENTS` (optional : entity/project name, "weekly" for recent pat
 
 ## Primary tool sequence
 
-1. `mcp__brain-os__pattern_detect()` : current pattern report
-2. If empty: `mcp__brain-os__semantic_recall("recent patterns", source_kind="pattern")`
-3. Supporting evidence: `mcp__brain-os__entity_read()` for relevant entities
+1. `mcp__brain-os__pattern_detect(all_projects=true)` : current pattern report
+2. If empty: `mcp__brain-os__semantic_recall("recent patterns", source_kind="pattern", all_projects=true)`
+3. Supporting evidence: `mcp__brain-os__entity_read(all_projects=true)` for relevant entities
 
 ## What to look for
 

@@ -19,7 +19,7 @@ Arguments: `$ARGUMENTS` (optional project name to scope to one entity, e.g. "bra
 3. `mcp__brain-os__entity_read(entity_id)` — get open questions and backlog signals
 4. `mcp__brain-os__decision_review(entity_id, limit=5)` — surface overdue decision reviews
 
-If no project is named, call `entity_read()` for all entities, then show the global queue view.
+If no project is named, call `entity_read(all_projects=true)` for all entities, then show the global queue view (`decision_review(all_projects=true)` and `pattern_detect(all_projects=true)` in that view).
 
 ## Output format
 

@@ -5,6 +5,8 @@ import { logDecision } from "./decision-log.js";
 import { embedSession } from "../utils/embeddings.js";
 import { audit, setSessionId } from "../utils/audit.js";
 import type { ToolContext } from "../storage/adapter.js";
+import { writeEntity } from "../utils/provenance.js";
+import { entityTransaction } from "../storage/adapter.js";
 
 interface CommitInput {
   session_summary: string;
@@ -45,6 +47,8 @@ export async function commitMemory(input: CommitInput, ctx: ToolContext): Promis
 
   // Update last_updated on all touched entities
   for (const entityId of input.entities_touched) {
+    // read→write as one unit under the store's lock
+    await entityTransaction(ctx.storage, async () => {
     const entity = await ctx.storage.getEntity(entityId);
     if (entity) {
       entity.last_updated = todayStr;
@@ -61,9 +65,10 @@ export async function commitMemory(input: CommitInput, ctx: ToolContext): Promis
         entity.momentum = momentumMap[momentumChange.direction];
       }
 
-      await ctx.storage.putEntity(entityId, entity);
+      await writeEntity(ctx, entityId, entity);
       entitiesUpdated.push(entityId);
     }
+    });
   }
 
   // Log decisions

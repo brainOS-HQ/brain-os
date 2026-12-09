@@ -2,7 +2,7 @@
 
 This file documents the public roadmap structure that Brain OS users can use for their own projects.
 
-It intentionally does **not** contain Brain OS's internal product roadmap, private release queue, strategic design notes, or competitive planning. Those belong in private Brain OS state, a private repo, or another gitignored planning file.
+It intentionally does **not** contain Brain OS's internal product roadmap, private release queue, strategic design notes, or competitive planning. Those belong in private Brain OS state, a repository only you can see, or another gitignored planning file.
 
 For shipped Brain OS changes, see `CHANGELOG.md`.
 

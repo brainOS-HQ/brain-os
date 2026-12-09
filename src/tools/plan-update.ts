@@ -3,6 +3,8 @@ import { assertSafeId } from "../utils/file-store.js";
 import { today } from "../utils/staleness.js";
 import { audit } from "../utils/audit.js";
 import type { ToolContext } from "../storage/adapter.js";
+import { writeEntity } from "../utils/provenance.js";
+import { entityTransaction } from "../storage/adapter.js";
 
 interface PlanSetInput {
   entity_id: string;
@@ -65,34 +67,37 @@ export async function setPlan(
   next_move: string;
 }> {
   assertSafeId(input.entity_id, "entity_id");
-  const entity = await ctx.storage.getEntity(input.entity_id);
-  if (!entity) throw new Error(`Entity "${input.entity_id}" not found.`);
+  // read→write as one unit under the store's lock
+  return entityTransaction(ctx.storage, async () => {
+    const entity = await ctx.storage.getEntity(input.entity_id);
+    if (!entity) throw new Error(`Entity "${input.entity_id}" not found.`);
 
-  const before = { plan: entity.plan, next_move: entity.next_move };
+    const before = { plan: entity.plan, next_move: entity.next_move };
 
-  const plan: PlanStep[] = input.steps.map((desc, i) => ({
-    id: `step-${String(i + 1).padStart(3, "0")}`,
-    description: desc,
-    status: i === 0 ? "active" : "pending",
-    evidence: null,
-    skipped_reason: null,
-    completed_at: null,
-  }));
+    const plan: PlanStep[] = input.steps.map((desc, i) => ({
+      id: `step-${String(i + 1).padStart(3, "0")}`,
+      description: desc,
+      status: i === 0 ? "active" : "pending",
+      evidence: null,
+      skipped_reason: null,
+      completed_at: null,
+    }));
 
-  entity.plan = plan;
-  entity.next_move = plan[0].description;
-  entity.last_updated = today();
+    entity.plan = plan;
+    entity.next_move = plan[0].description;
+    entity.last_updated = today();
 
-  await ctx.storage.putEntity(input.entity_id, entity);
+    await writeEntity(ctx, input.entity_id, entity);
 
-  await audit("plan_update", "set_plan", `Set ${plan.length}-step plan`, {
-    entity_id: input.entity_id,
-    before,
-    after: { plan: entity.plan, next_move: entity.next_move },
-    storage: ctx.storage,
+    await audit("plan_update", "set_plan", `Set ${plan.length}-step plan`, {
+      entity_id: input.entity_id,
+      before,
+      after: { plan: entity.plan, next_move: entity.next_move },
+      storage: ctx.storage,
+    });
+
+    return { entity_id: input.entity_id, plan: entity.plan, next_move: entity.next_move };
   });
-
-  return { entity_id: input.entity_id, plan: entity.plan, next_move: entity.next_move };
 }
 
 export async function advancePlan(
@@ -107,54 +112,57 @@ export async function advancePlan(
 }> {
   assertSafeId(input.entity_id, "entity_id");
   assertSafeId(input.step_id, "step_id");
-  const entity = await ctx.storage.getEntity(input.entity_id);
-  if (!entity) throw new Error(`Entity "${input.entity_id}" not found.`);
-  if (!entity.plan || entity.plan.length === 0) throw new Error(`Entity "${input.entity_id}" has no plan.`);
+  // read→write as one unit under the store's lock
+  return entityTransaction(ctx.storage, async () => {
+    const entity = await ctx.storage.getEntity(input.entity_id);
+    if (!entity) throw new Error(`Entity "${input.entity_id}" not found.`);
+    if (!entity.plan || entity.plan.length === 0) throw new Error(`Entity "${input.entity_id}" has no plan.`);
 
-  const step = entity.plan.find((s) => s.id === input.step_id);
-  if (!step) throw new Error(`Step "${input.step_id}" not found.`);
-  if (step.status === "done" || step.status === "skipped") {
-    throw new Error(`Step "${input.step_id}" is already ${step.status}.`);
-  }
+    const step = entity.plan.find((s) => s.id === input.step_id);
+    if (!step) throw new Error(`Step "${input.step_id}" not found.`);
+    if (step.status === "done" || step.status === "skipped") {
+      throw new Error(`Step "${input.step_id}" is already ${step.status}.`);
+    }
 
-  const before = { step: { ...step }, next_move: entity.next_move };
+    const before = { step: { ...step }, next_move: entity.next_move };
 
-  if (input.action === "complete") {
-    if (!input.evidence) throw new Error("Evidence required to complete a step. What proved this is done?");
-    step.status = "done";
-    step.evidence = input.evidence;
-    step.completed_at = today();
-  } else {
-    if (!input.reason) throw new Error("Reason required to skip a step. Why is it being skipped?");
-    step.status = "skipped";
-    step.skipped_reason = input.reason;
-    step.completed_at = today();
-  }
+    if (input.action === "complete") {
+      if (!input.evidence) throw new Error("Evidence required to complete a step. What proved this is done?");
+      step.status = "done";
+      step.evidence = input.evidence;
+      step.completed_at = today();
+    } else {
+      if (!input.reason) throw new Error("Reason required to skip a step. Why is it being skipped?");
+      step.status = "skipped";
+      step.skipped_reason = input.reason;
+      step.completed_at = today();
+    }
 
-  const promoted = promoteNextStep(entity);
-  entity.last_updated = today();
+    const promoted = promoteNextStep(entity);
+    entity.last_updated = today();
 
-  const done = entity.plan.filter((s) => s.status === "done").length;
-  const skipped = entity.plan.filter((s) => s.status === "skipped").length;
-  const total = entity.plan.length;
-  const plan_progress = `${done}/${total} done${skipped > 0 ? `, ${skipped} skipped` : ""}`;
+    const done = entity.plan.filter((s) => s.status === "done").length;
+    const skipped = entity.plan.filter((s) => s.status === "skipped").length;
+    const total = entity.plan.length;
+    const plan_progress = `${done}/${total} done${skipped > 0 ? `, ${skipped} skipped` : ""}`;
 
-  await ctx.storage.putEntity(input.entity_id, entity);
+    await writeEntity(ctx, input.entity_id, entity);
 
-  await audit("plan_update", input.action, `${input.action}: ${step.description}`, {
-    entity_id: input.entity_id,
-    before,
-    after: { step: { ...step }, next_move: entity.next_move, promoted },
-    storage: ctx.storage,
+    await audit("plan_update", input.action, `${input.action}: ${step.description}`, {
+      entity_id: input.entity_id,
+      before,
+      after: { step: { ...step }, next_move: entity.next_move, promoted },
+      storage: ctx.storage,
+    });
+
+    return {
+      entity_id: input.entity_id,
+      completed_step: step.description,
+      promoted_step: promoted,
+      next_move: entity.next_move,
+      plan_progress,
+    };
   });
-
-  return {
-    entity_id: input.entity_id,
-    completed_step: step.description,
-    promoted_step: promoted,
-    next_move: entity.next_move,
-    plan_progress,
-  };
 }
 
 export async function addPlanSteps(
@@ -166,49 +174,52 @@ export async function addPlanSteps(
   plan: PlanStep[];
 }> {
   assertSafeId(input.entity_id, "entity_id");
-  const entity = await ctx.storage.getEntity(input.entity_id);
-  if (!entity) throw new Error(`Entity "${input.entity_id}" not found.`);
+  // read→write as one unit under the store's lock
+  return entityTransaction(ctx.storage, async () => {
+    const entity = await ctx.storage.getEntity(input.entity_id);
+    if (!entity) throw new Error(`Entity "${input.entity_id}" not found.`);
 
-  if (!entity.plan) entity.plan = [];
+    if (!entity.plan) entity.plan = [];
 
-  const before = { plan: [...entity.plan] };
+    const before = { plan: [...entity.plan] };
 
-  const newSteps: PlanStep[] = [];
-  for (const desc of input.steps) {
-    const id = nextStepId([...entity.plan, ...newSteps]);
-    newSteps.push({
-      id,
-      description: desc,
-      status: "pending",
-      evidence: null,
-      skipped_reason: null,
-      completed_at: null,
+    const newSteps: PlanStep[] = [];
+    for (const desc of input.steps) {
+      const id = nextStepId([...entity.plan, ...newSteps]);
+      newSteps.push({
+        id,
+        description: desc,
+        status: "pending",
+        evidence: null,
+        skipped_reason: null,
+        completed_at: null,
+      });
+    }
+
+    if (input.position === "after_current") {
+      const activeIdx = entity.plan.findIndex((s) => s.status === "active");
+      const insertAt = activeIdx >= 0 ? activeIdx + 1 : 0;
+      entity.plan.splice(insertAt, 0, ...newSteps);
+    } else {
+      entity.plan.push(...newSteps);
+    }
+
+    if (!entity.plan.some((s) => s.status === "active")) {
+      promoteNextStep(entity);
+    }
+
+    entity.last_updated = today();
+    await writeEntity(ctx, input.entity_id, entity);
+
+    await audit("plan_update", "add_steps", `Added ${newSteps.length} steps`, {
+      entity_id: input.entity_id,
+      before,
+      after: { plan: entity.plan },
+      storage: ctx.storage,
     });
-  }
 
-  if (input.position === "after_current") {
-    const activeIdx = entity.plan.findIndex((s) => s.status === "active");
-    const insertAt = activeIdx >= 0 ? activeIdx + 1 : 0;
-    entity.plan.splice(insertAt, 0, ...newSteps);
-  } else {
-    entity.plan.push(...newSteps);
-  }
-
-  if (!entity.plan.some((s) => s.status === "active")) {
-    promoteNextStep(entity);
-  }
-
-  entity.last_updated = today();
-  await ctx.storage.putEntity(input.entity_id, entity);
-
-  await audit("plan_update", "add_steps", `Added ${newSteps.length} steps`, {
-    entity_id: input.entity_id,
-    before,
-    after: { plan: entity.plan },
-    storage: ctx.storage,
+    return { entity_id: input.entity_id, added: newSteps, plan: entity.plan };
   });
-
-  return { entity_id: input.entity_id, added: newSteps, plan: entity.plan };
 }
 
 export async function readPlan(

@@ -41,11 +41,11 @@ Skip this step only when no workspace path is available (e.g. a purely conversat
 3. `mcp__brain-os__decision_check(entity.next_move, entity_id)` : verify no active decision contradicts the next move
 
 ### General focus (`--global`, `all`, or no scope resolved):
-1. `mcp__brain-os__focus_get(constraints=$ARGUMENTS)` : prioritized recommendations across all entities
+1. `mcp__brain-os__focus_get(all_projects=true, constraints=$ARGUMENTS)` : prioritized recommendations across all entities
 2. `mcp__brain-os__entity_read(top_pick.entity_id)` : detail on the #1 priority
 3. `mcp__brain-os__decision_check(top_pick.next_move, top_pick.entity_id)` : verify no active decision contradicts the recommendation
 
-The `focus_get` tool returns: prioritized entities with scores and reasons, `do_not_do` list, staleness alerts, unreviewed decisions. Use that data first. Only fall back to `entity_read` / `pattern_detect` / `semantic_recall` if it returns empty.
+The `focus_get` tool returns: prioritized entities with scores and reasons, `do_not_do` list, staleness alerts, unreviewed decisions. Use that data first. Only fall back to `entity_read` / `pattern_detect` / `semantic_recall` if it returns empty (in the global view, pass `all_projects=true` to each; in a project view, its `entity_id`).
 
 ## What to weigh (already encoded in focus_get, surface in output)
 
@@ -83,7 +83,7 @@ Your top priority right now is **[PROJECT NAME]**.
 **Heads up:** this project hasn't been touched in [N] days. Either ship something or park it.
 
 [If unreviewed decisions exist for the FOCUSED project — focus_get returns this as `review_debt`:]
-**Decision review due:** [N] decision(s) past their review date → run `/reconcile` to reaffirm, update, or archive them.
+**Decision review due:** [N] decision(s) past their review date → run `/brain:reconcile` to reaffirm, update, or archive them.
 
 ---
 [For named-project focus, do not add other projects unless the user explicitly asks for global context.]

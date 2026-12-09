@@ -11,7 +11,7 @@ import type { ToolContext } from "../storage/adapter.js";
 // The review-debt INBOX. focus_get tells you review debt exists; decision_review
 // clears it in batches by BUCKETING overdue decisions and recommending an action
 // for each — but it mutates NOTHING. The user confirms, then applies via the
-// existing tools (decision_refresh / decision_log). This honors dec-051:
+// existing tools (decision_refresh / decision_log). This keeps the rule:
 // "system proposes keep/merge/archive/drop, user confirms, nothing dies
 // automatically."
 //

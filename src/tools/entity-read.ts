@@ -3,6 +3,10 @@ import { assertSafeId } from "../utils/file-store.js";
 import { calculateStaleness, today } from "../utils/staleness.js";
 import { Decision } from "../schemas/decision.js";
 import type { ToolContext } from "../storage/adapter.js";
+import { clipWithEllipsis } from "../utils/clip-text.js";
+
+/** Longest newest-decision text in the no-id list (the full text is in entity_read(id)). */
+export const LIST_DECISION_CHARS = 100;
 
 export async function readEntity(entityId: string, ctx: ToolContext): Promise<{
   entity: Entity;
@@ -47,7 +51,9 @@ export async function readEntity(entityId: string, ctx: ToolContext): Promise<{
     alerts.push(`DECISION REVIEW DUE: "${d.decision}" — review was due ${d.review_date}`);
   }
 
-  return { entity, staleness, recent_decisions, alerts };
+  // Provenance stamps (hashes, local paths) are internal bookkeeping for the start pack; not returned here.
+  const { provenance: _provenance, revs: _revs, ...visible } = entity as typeof entity & { provenance?: unknown; revs?: unknown };
+  return { entity: visible as typeof entity, staleness, recent_decisions, alerts };
 }
 
 export async function readAllEntities(ctx: ToolContext): Promise<{
@@ -75,6 +81,9 @@ export async function readAllEntities(ctx: ToolContext): Promise<{
       next_move: entity.next_move,
       staleness: staleness.label,
       last_updated: entity.last_updated,
+      // The entity's newest decision text (set by decision_log), clipped; the
+      // full text is in entity_read(id).
+      ...(entity.last_decision ? { last_decision: clipWithEllipsis(entity.last_decision, LIST_DECISION_CHARS) } : {}),
     });
 
     if (entity.mode === "active" && (staleness.level === "stale" || staleness.level === "dormant")) {

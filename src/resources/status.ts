@@ -3,27 +3,53 @@ import { Decision } from "../schemas/decision.js";
 import { Pattern } from "../schemas/pattern.js";
 import { readJsonFile, listJsonFiles, getEntitiesDir, getDecisionsDir, getPatternsDir } from "../utils/file-store.js";
 import { calculateStaleness, today } from "../utils/staleness.js";
+import type { StorageAdapter } from "../storage/adapter.js";
 
-export async function generateStatusBrief(): Promise<string> {
-  const entityFiles = await listJsonFiles(getEntitiesDir());
-  const entities: Entity[] = [];
-  for (const file of entityFiles) {
-    const e = await readJsonFile<Entity>(file);
-    if (e) entities.push(e);
-  }
+const ROUTING_RULE = [
+  "ROUTING RULE: For these questions, call BrainOS tools FIRST — before",
+  "reading code, files, or git history:",
+  "  focus/priorities/what to work on → focus_get",
+  "  project state/blockers/momentum  → entity_read",
+  "  patterns/recurring issues        → pattern_detect",
+  "  is decision X still valid?       → decision_review",
+  "  should I do X? / conflicts?      → decision_check",
+  "  what changed last session?       → semantic_recall",
+  "BrainOS holds decisions, blockers, and momentum not visible in code.",
+];
 
-  const decisionFiles = await listJsonFiles(getDecisionsDir());
-  const allDecisions: Decision[] = [];
-  for (const file of decisionFiles) {
-    const data = await readJsonFile<Decision[]>(file);
-    if (data) allDecisions.push(...data);
-  }
+/** Scope guard: the static line on a brief narrowed to the folder's project. */
+export const STATUS_SCOPE_LINE = "Scope: this folder's linked project only.";
 
-  const patternFiles = await listJsonFiles(getPatternsDir());
-  const allPatterns: Pattern[] = [];
-  for (const file of patternFiles) {
-    const data = await readJsonFile<Pattern[]>(file);
-    if (data) allPatterns.push(...data);
+/** Scope guard: a session whose folder link is in doubt gets the routing lines and the notice, no project content. */
+export function statusForUnconfirmedScope(notice: string): string {
+  return ["BRAIN OS — OPERATIONAL STATE", "", ...ROUTING_RULE, "", notice].join("\n");
+}
+
+/**
+ * The status brief. With `storage` (the scope guard's view, or the whole
+ * store) it reads through the adapter; without it, the store's files as before.
+ */
+export async function generateStatusBrief(storage?: StorageAdapter, opts: { linkedScope?: boolean } = {}): Promise<string> {
+  let entities: Entity[] = [];
+  let allDecisions: Decision[] = [];
+  let allPatterns: Pattern[] = [];
+  if (storage) {
+    entities = await storage.listEntities();
+    allDecisions = await storage.getDecisions();
+    allPatterns = await storage.getPatterns();
+  } else {
+    for (const file of await listJsonFiles(getEntitiesDir())) {
+      const e = await readJsonFile<Entity>(file);
+      if (e) entities.push(e);
+    }
+    for (const file of await listJsonFiles(getDecisionsDir())) {
+      const data = await readJsonFile<Decision[]>(file);
+      if (data) allDecisions.push(...data);
+    }
+    for (const file of await listJsonFiles(getPatternsDir())) {
+      const data = await readJsonFile<Pattern[]>(file);
+      if (data) allPatterns.push(...data);
+    }
   }
 
   const todayStr = today();
@@ -75,16 +101,9 @@ export async function generateStatusBrief(): Promise<string> {
     "BRAIN OS — OPERATIONAL STATE",
     "═══════════════════════════════════════",
     "",
-    "ROUTING RULE: For these questions, call Brain OS tools FIRST — before",
-    "reading code, files, or git history:",
-    "  focus/priorities/what to work on → focus_get",
-    "  project state/blockers/momentum  → entity_read",
-    "  patterns/recurring issues        → pattern_detect",
-    "  is decision X still valid?       → decision_review",
-    "  should I do X? / conflicts?      → decision_check",
-    "  what changed last session?       → semantic_recall",
-    "Brain OS holds decisions, blockers, and momentum not visible in code.",
+    ...ROUTING_RULE,
     "",
+    ...(opts.linkedScope ? [STATUS_SCOPE_LINE, ""] : []),
     `Entities: ${active.length} active, ${incubating.length} incubating, ${parked.length} parked, ${archived.length} archived`,
     "",
   ];

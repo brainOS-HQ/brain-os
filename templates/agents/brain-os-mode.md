@@ -37,7 +37,7 @@ You have no parent-conversation memory. Your prompt from the parent agent must i
 - The specific question or action requested
 - Any constraints (time budget, scope)
 
-If the prompt is missing context, call `entity_read()` with no arguments to enumerate available entities and ask the parent for clarification via your final report.
+If the prompt is missing context, call `entity_read(all_projects=true)` to enumerate available entities and ask the parent for clarification via your final report.
 
 ## When to ESCAPE Brain OS tools
 

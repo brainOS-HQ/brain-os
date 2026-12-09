@@ -37,56 +37,56 @@ interface PromptSpec {
 const PROMPTS: PromptSpec[] = [
   {
     name: "brain",
-    title: "Brain OS — Project Overview",
+    title: "BrainOS — Project Overview",
     description:
       "Instant project intelligence. See where things are, what's stale, what decisions are pending, and where to go next. Pass a project name for a deep view, or run without arguments for the full overview.",
     templateFile: "brain",
   },
   {
     name: "brain:focus",
-    title: "Brain OS — What Should I Work On?",
+    title: "BrainOS — What Should I Work On?",
     description:
       "Get a clear recommendation on what to work on right now, backed by evidence. Pass a project name to focus on one project, or a constraint like 'low energy' or 'only 2 hours'.",
     templateFile: "focus",
   },
   {
     name: "brain:decide",
-    title: "Brain OS — Capture a Decision",
+    title: "BrainOS — Capture a Decision",
     description:
       "Log a strategic decision so it never gets lost or reopened accidentally. Records what was decided, why, what alternatives were rejected, and when to revisit.",
     templateFile: "decide",
   },
   {
     name: "brain:wrap",
-    title: "Brain OS — Close This Session",
+    title: "BrainOS — Close This Session",
     description:
       "End the session cleanly. Reviews what happened, asks what to remember in plain language, and saves the notes you approve for next time.",
     templateFile: "wrap",
   },
   {
     name: "brain:retro",
-    title: "Brain OS — What Happened This Week?",
+    title: "BrainOS — What Happened This Week?",
     description:
       "Retrospective: what actually moved, what stuck, what you might be avoiding. Not a status report — a mirror.",
     templateFile: "retro",
   },
   {
     name: "brain:patterns",
-    title: "Brain OS — What Patterns Are Emerging?",
+    title: "BrainOS — What Patterns Are Emerging?",
     description:
       "Detect recurring blockers, stale work, avoidance signals, and theme convergence across your projects.",
     templateFile: "patterns",
   },
   {
     name: "brain:strategy",
-    title: "Brain OS — Think Through a Decision",
+    title: "BrainOS — Think Through a Decision",
     description:
       "Strategic thinking partner. Helps you think a decision through before you commit — names the real question, surfaces options, and recommends a direction.",
     templateFile: "strategy",
   },
   {
     name: "brain:graph",
-    title: "Brain OS — How Do Projects Connect?",
+    title: "BrainOS — How Do Projects Connect?",
     description:
       "Show how your projects connect, what they share, and where building one helps another.",
     templateFile: "graph",
@@ -110,7 +110,7 @@ export function registerPrompts(server: McpServer): void {
         const userInput = input || "";
         const instructions = template
           ? template.replace(/\$ARGUMENTS/g, userInput)
-          : `Run the Brain OS ${spec.name} workflow.`;
+          : `Run the BrainOS ${spec.name} workflow.`;
 
         return {
           messages: [

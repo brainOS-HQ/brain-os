@@ -2,6 +2,7 @@ import { appendFile, mkdir, readFile } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
 import type { StorageAdapter } from "./adapter.js";
+import { mutateEntity as mutateEntityFile, readAllEntities, readEntity, withEntitiesLock, writeEntity as writeEntityFile } from "./entity-store.js";
 import type { Entity } from "../schemas/entity.js";
 import type { Decision } from "../schemas/decision.js";
 import type { Pattern } from "../schemas/pattern.js";
@@ -40,26 +41,33 @@ function assertSafeId(id: string): void {
 export class LocalJsonAdapter implements StorageAdapter {
   // --- Entities ---
 
+  // Entities: every read rolls an
+  // interrupted wrap commit forward under the `entities` lock; every write is a
+  // guarded read–modify–write that advances the changed groups' revs and is
+  // refused (entity_rev_conflict) when a group it changes moved since it was read.
+
   async getEntity(id: string): Promise<Entity | null> {
     assertSafeId(id);
-    const path = join(getEntitiesDir(), `${id}.json`);
-    return readJsonFile<Entity>(path);
+    return readEntity(id);
   }
 
   async putEntity(id: string, data: Entity): Promise<void> {
     assertSafeId(id);
-    const path = join(getEntitiesDir(), `${id}.json`);
-    await writeJsonFile(path, data);
+    await writeEntityFile(id, data);
+  }
+
+  async mutateEntity(id: string, fn: (current: Entity | null) => Promise<Entity | null> | Entity | null): Promise<Entity | null> {
+    assertSafeId(id);
+    return mutateEntityFile(id, fn);
+  }
+
+  entityTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    return withEntitiesLock(() => fn());
   }
 
   async listEntities(): Promise<Entity[]> {
-    const files = await listJsonFiles(getEntitiesDir());
-    const entities: Entity[] = [];
-    for (const file of files) {
-      const entity = await readJsonFile<Entity>(file);
-      if (entity) entities.push(entity);
-    }
-    return entities;
+    // One lock pass for the whole list: a consistent snapshot.
+    return readAllEntities();
   }
 
   // --- Decisions ---
@@ -105,6 +113,15 @@ export class LocalJsonAdapter implements StorageAdapter {
     assertSafeId(id);
     const sessionPath = join(getSessionsDir(), `${id}.json`);
     await writeJsonFile(sessionPath, data);
+  }
+
+  async getSession(id: string): Promise<unknown | null> {
+    if (!/^[A-Za-z0-9._:-]{1,200}$/.test(id) || id.includes("..")) return null;
+    try {
+      return JSON.parse(await readFile(join(getSessionsDir(), `${id}.json`), "utf-8"));
+    } catch {
+      return null;
+    }
   }
 
   // --- Audit log ---

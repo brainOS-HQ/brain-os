@@ -2,11 +2,11 @@
 
 Clear the decision review backlog. Walk the decisions that are due for review and, for each, decide together: still true, needs evidence, changed, or archive.
 
-This is the user-facing loop on top of `decision_review` (which finds the debt) and `decision_check` (which flags when a premise may have changed). `/decide` captures a new decision; `/reconcile` revisits old ones.
+This is the user-facing loop on top of `decision_review` (which finds the debt) and `decision_check` (which flags when a premise may have changed). `/brain:decide` captures a new decision; `/brain:reconcile` revisits old ones.
 
 ## REQUIRED FIRST READ
 
-Before any tool call, read `~/.claude/brain-os/PROTOCOL.md`. The protocol's "Tool routing" and "Mutation safety" sections are load-bearing: this command proposes, the user confirms, and nothing is archived or superseded automatically (dec-051).
+Before any tool call, read `~/.claude/brain-os/PROTOCOL.md`. The protocol's "Tool routing" and "Mutation safety" sections are load-bearing: this command proposes, the user confirms, and nothing is archived or superseded automatically.
 
 ## Input
 
@@ -29,19 +29,19 @@ Determine whether you can supply `root_path`:
 - If the user named a project and you know its path, use that.
 - If uncertain, omit `root_path` — the inbox still works without it, just without scan-based invalidation.
 
-Call `decision_review(entity_id?, root_path?)`. If `overdue_count` is 0, say the review queue is clear and stop — don't manufacture work.
+Call `decision_review(entity_id?, root_path?)`; with no project named, pass `all_projects=true` for every project's overdue decisions (in a folder linked to one project, a call without it reviews that project only). If `overdue_count` is 0, say the review queue is clear and stop — don't manufacture work.
 
 Otherwise you have grouped items. Each carries: the decision, why it was decided, its `assumptions`, its `invalidate_if` conditions, an evidence count, a suggested action, and a confidence. Items in the `changed` bucket may also carry `triggered_invalidate_if` — the scan-matched conditions and the specific evidence lines that fired them.
 
 ## Step 2: Walk each item — plain language first
 
-Go bucket by bucket, highest-value first (`archive` cleanups and `changed` items before routine refreshes). For each decision, lead with a **human-language frame** built from its own fields — what was decided, the assumption behind it, and whether reality still matches — then add **one light technical line** naming the concrete signal (the matched condition, the version, the bucket in plain terms). This is the default for `/reconcile` (the decision-review tier of dec-mpungjpq-1b47): human-first, but with the one technical line a developer needs to trust *why* it surfaced. Not a field dump — that stays behind `--details`.
+Go bucket by bucket, highest-value first (`archive` cleanups and `changed` items before routine refreshes). For each decision, lead with a **human-language frame** built from its own fields — what was decided, the assumption behind it, and whether reality still matches — then add **one light technical line** naming the concrete signal (the matched condition, the version, the bucket in plain terms). This is the default for `/brain:reconcile` (the decision-review output tier): human-first, but with the one technical line a developer needs to trust *why* it surfaced. Not a field dump — that stays behind `--details`.
 
 ```
-We decided "local-only storage" assuming single-machine use.
-That review came due 12 days ago. Does single-machine use still hold,
+We decided "local-only storage" assuming single-computer use.
+That review came due 12 days ago. Does single-computer use still hold,
 or are you syncing across devices now?
-Matched condition: invalidate_if = "user asks to sync across machines"
+Matched condition: invalidate_if = "user asks to sync across computers"
 ```
 
 Then give the recommendation in plain words, mapped from the bucket:
@@ -52,7 +52,7 @@ Then give the recommendation in plain words, mapped from the bucket:
 - **changed (scan-triggered)** → item has `triggered_invalidate_if`. Lead with the matched evidence, not just the condition. Name the specific scan line that fired, then ask whether it means the decision has actually changed. The scan is keyword-based — a match is a prompt to look, not a verdict.
 
   ```
-  We decided "local-only storage" assuming single-machine use.
+  We decided "local-only storage" assuming single-computer use.
   The project scan found this in git: "migrate to hosted infrastructure" (3 days ago).
   That matches the condition: "if we move to hosted".
   Has anything actually changed here, or is that commit unrelated?
@@ -75,10 +75,10 @@ The default already carries one light technical line per item (Step 2). The `--d
 ```
 System detail:
 bucket = changed
-assumptions = ["single-machine use"]
-invalidate_if = ["user asks to sync across machines"]
+assumptions = ["single-computer use"]
+invalidate_if = ["user asks to sync across computers"]
 triggered_invalidate_if:
-  condition: "user asks to sync across machines"
+  condition: "user asks to sync across computers"
   matched_evidence:
     - "git log: add multi-device sync support"
     - "ROADMAP.md: next: cross-device state"
@@ -108,9 +108,9 @@ If items were left open, name them in one plain line each so the user knows what
 
 ## Rules
 
-- `decision_review` is read-only. Nothing changes until the user confirms each call (dec-051).
+- `decision_review` is read-only. Nothing changes until the user confirms each call.
 - Never archive or supersede a decision without an explicit yes.
-- Three output tiers (dec-mpungjpq-1b47): human frame + one light technical line by default; the full `System detail` block only with `--details` / `--debug` / `--system`. Never all-plain (strips the developer signal), never a full field dump unprompted.
+- Three output tiers: human frame + one light technical line by default; the full `System detail` block only with `--details` / `--debug` / `--system`. Never all-plain (strips the developer signal), never a full field dump unprompted.
 - Don't re-litigate decisions with standing evidence — reaffirm and move on.
 - A decision with no proof action and no evidence isn't "still true" by default — it's unproven. Say so.
 - MCP tools are used internally but never named in user-facing output (unless `--details`).

@@ -3,6 +3,7 @@ import { Decision } from "../schemas/decision.js";
 import { Pattern } from "../schemas/pattern.js";
 import { calculateStaleness, today } from "../utils/staleness.js";
 import type { ToolContext } from "../storage/adapter.js";
+import { commandHint } from "../utils/commands.js";
 interface FocusItem {
   entity_id: string;
   entity_name: string;
@@ -221,7 +222,7 @@ export async function getFocus(
     unreviewed_decisions.length > 0
       ? {
           count: unreviewed_decisions.length,
-          hint: `${unreviewed_decisions.length} decision(s) due for review → run /reconcile`,
+          hint: `${unreviewed_decisions.length} decision(s) due for review → run ${commandHint("reconcile")}`,
         }
       : null;
 

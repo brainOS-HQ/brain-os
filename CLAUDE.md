@@ -17,7 +17,7 @@ npm start           # node dist/index.js (runs the MCP server)
 
 ## Publish flow
 
-1. Bump `package.json` + `src/index.ts` + both `version` fields in `server.json` to the new version (all four must match)
+1. Bump `package.json` + both `version` fields in `server.json` to the new version (all three must match; `src/index.ts` reads the version from `package.json`)
 2. Update `CHANGELOG.md`
 3. `npm run build`
 4. `npm publish`
@@ -26,4 +26,4 @@ npm start           # node dist/index.js (runs the MCP server)
 
 ## Project memory
 
-Brain OS uses itself for state. Run `/brain` (Claude Code) or type `brain` (other tools — see AGENTS.md command vocabulary) to scan, `/focus` for priorities, `/wrap` to end a session. Project state lives in `.brain/`, not in this file.
+Brain OS uses itself for state. Run `/brain` (Claude Code) or type `brain` (other tools — see AGENTS.md command vocabulary) to scan, `/brain:focus` for priorities, `/brain:wrap` to end a session. Project state lives in `.brain/`, not in this file.

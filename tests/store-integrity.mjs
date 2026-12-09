@@ -1,8 +1,8 @@
-// Store integrity (local MCP review 2026-11-02, F1 + F3).
-// F1: an unreadable store file used to read as "empty", and the next write
+// Store integrity.
+// An unreadable store file used to read as "empty", and the next write
 // replaced it, silently dropping every row. Now reads throw and the file keeps
 // its original bytes.
-// F3: decision_log(supersedes) reported success but never saved the old
+// decision_log(supersedes) reported success but never saved the old
 // decision as superseded.
 
 import { test, beforeEach, after } from "node:test";
@@ -43,33 +43,33 @@ beforeEach(() => {
 });
 after(() => rmSync(BRAIN, { recursive: true, force: true }));
 
-// ── F1 ────────────────────────────────────────────────────────────────────────
+// ── Unreadable files ─────────────────────────────────────────────────────────
 
-test("F1: a missing file still reads as null (fresh stores keep working)", async () => {
+test("a missing file still reads as null (fresh stores keep working)", async () => {
   assert.equal(await readJsonFile(join(BRAIN, "nope.json")), null);
 });
 
-test("F1: truncated decisions.json blocks decision_log and keeps the original bytes", async () => {
+test("truncated decisions.json blocks decision_log and keeps the original bytes", async () => {
   const bytes = JSON.stringify([dec("dec-a", "proj"), dec("dec-b", "proj")]).slice(0, 60);
   writeFileSync(DECISIONS, bytes);
   await assert.rejects(logDecision(input(), ctx), (e) => e instanceof BrainStoreCorruptError && /brain_store_unreadable/.test(e.message));
   assert.equal(readFileSync(DECISIONS, "utf8"), bytes, "file untouched");
 });
 
-test("F1: a truncated entity file is not rebuilt with defaults by entity_update", async () => {
+test("a truncated entity file is not rebuilt with defaults by entity_update", async () => {
   const bytes = `{"id":"proj","name":"Proj","status":"shipping","next_move":"ship it","blo`;
   writeFileSync(entityFile("proj"), bytes);
   await assert.rejects(updateEntity("proj", { next_move: "something else" }, ctx), BrainStoreCorruptError);
   assert.equal(readFileSync(entityFile("proj"), "utf8"), bytes, "file untouched");
 });
 
-test("F1: a file containing literal null is treated as unreadable, not empty", async () => {
+test("a file containing literal null is treated as unreadable, not empty", async () => {
   writeFileSync(DECISIONS, "null");
   await assert.rejects(logDecision(input(), ctx), BrainStoreCorruptError);
   assert.equal(readFileSync(DECISIONS, "utf8"), "null");
 });
 
-test("F1: an unlistable decisions directory blocks decision_log instead of reading as empty", { skip: process.getuid?.() === 0 && "root ignores directory permissions" }, async () => {
+test("an unlistable decisions directory blocks decision_log instead of reading as empty", { skip: process.getuid?.() === 0 && "root ignores directory permissions" }, async () => {
   const bytes = JSON.stringify([dec("dec-a", "proj"), dec("dec-b", "proj")]);
   writeFileSync(DECISIONS, bytes);
   const dir = join(BRAIN, "decisions");
@@ -82,21 +82,21 @@ test("F1: an unlistable decisions directory blocks decision_log instead of readi
   assert.equal(readFileSync(DECISIONS, "utf8"), bytes, "existing decisions kept");
 });
 
-test("F1: a missing directory still lists as empty", async () => {
+test("a missing directory still lists as empty", async () => {
   rmSync(join(BRAIN, "decisions"), { recursive: true, force: true });
   const { listJsonFiles } = await import("../dist/utils/file-store.js");
   assert.deepEqual(await listJsonFiles(join(BRAIN, "decisions")), []);
 });
 
-test("F1: healthy files still read and write normally", async () => {
+test("healthy files still read and write normally", async () => {
   writeFileSync(DECISIONS, JSON.stringify([dec("dec-a", "proj")]));
   await logDecision(input(), ctx);
   assert.equal(readDecisions().length, 2);
 });
 
-// ── F3 ────────────────────────────────────────────────────────────────────────
+// ── supersedes ──────────────────────────────────────────────────────────────
 
-test("F3: supersedes is saved: the old decision is superseded and points to the new one", async () => {
+test("supersedes is saved: the old decision is superseded and points to the new one", async () => {
   writeFileSync(DECISIONS, JSON.stringify([dec("dec-old", "proj"), dec("dec-other", "proj")]));
   const r = await logDecision(input({ supersedes: ["dec-old"] }), ctx);
   const onDisk = readDecisions();
@@ -108,7 +108,7 @@ test("F3: supersedes is saved: the old decision is superseded and points to the 
   assert.equal(onDisk.length, 3, "no duplicate rows");
 });
 
-test("F3: superseding several decisions saves all of them", async () => {
+test("superseding several decisions saves all of them", async () => {
   writeFileSync(DECISIONS, JSON.stringify([dec("dec-1", "proj"), dec("dec-2", "proj")]));
   const r = await logDecision(input({ supersedes: ["dec-1", "dec-2"] }), ctx);
   for (const id of ["dec-1", "dec-2"]) {
@@ -118,7 +118,7 @@ test("F3: superseding several decisions saves all of them", async () => {
   }
 });
 
-test("F3: another entity's decision is still refused and nothing is written", async () => {
+test("another entity's decision is still refused and nothing is written", async () => {
   writeFileSync(DECISIONS, JSON.stringify([dec("dec-x", "other")]));
   await assert.rejects(logDecision(input({ supersedes: ["dec-x"] }), ctx), /belongs to entity "other"/);
   await assert.rejects(logDecision(input({ supersedes: ["dec-missing"] }), ctx), /decision not found/);

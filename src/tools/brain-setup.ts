@@ -76,9 +76,9 @@ function realDestination(p: string): string {
 
 // Folders a store must never be created in: filesystem root and the home folder itself.
 function forbiddenReason(dir: string): string | null {
-  if (dir === parse(dir).root) return "Refusing to set up Brain OS at the filesystem root.";
+  if (dir === parse(dir).root) return "Refusing to set up BrainOS at the filesystem root.";
   if (dir === realDir(homedir())) {
-    return "Refusing to set up Brain OS in the home folder itself. Pick a project folder.";
+    return "Refusing to set up BrainOS in the home folder itself. Pick a project folder.";
   }
   return null;
 }
@@ -88,7 +88,7 @@ export async function setupBrain(input: BrainSetupInput, env: BrainSetupEnv): Pr
     return {
       status: "already_set_up",
       brain_dir: env.existingBrainDir,
-      message: "Brain OS is already set up for this workspace. Nothing to do.",
+      message: "BrainOS is already set up for this workspace. Nothing to do.",
     };
   }
 
@@ -162,7 +162,7 @@ export async function setupBrain(input: BrainSetupInput, env: BrainSetupEnv): Pr
     return {
       status: "needs_confirmation",
       target_dir: target,
-      question: `Set up Brain OS in ${target}?`,
+      question: `Set up BrainOS in ${target}?`,
       plan,
       preview_token: token,
       next_step:

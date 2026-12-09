@@ -23,7 +23,7 @@ When the argument is `--resume` (or contains `--resume`):
    - The tail of the conversation (so the user can see what was discussed)
 6. THEN run the normal master overview (entity state + focus) to show current state on top of that context.
 
-This ensures that even if `/wrap` wasn't run, the user gets their conversation context back plus live project state.
+This ensures that even if `/brain:wrap` wasn't run, the user gets their conversation context back plus live project state.
 
 ## Primary tool sequence
 
@@ -33,9 +33,11 @@ This ensures that even if `/wrap` wasn't run, the user gets their conversation c
 3. `mcp__brain-os__decision_check("scan", entity_id)` : surface any alerts
 
 **Without argument (master overview):**
-1. `mcp__brain-os__entity_read()` : all entities at once
-2. `mcp__brain-os__pattern_detect()` : active patterns
-3. `mcp__brain-os__focus_get(max_results=3)` : top priorities
+1. `mcp__brain-os__entity_read(all_projects=true)` : all entities at once
+2. `mcp__brain-os__pattern_detect(all_projects=true)` : active patterns
+3. `mcp__brain-os__focus_get(all_projects=true, max_results=3)` : top priorities
+
+In a folder linked to one project, a call without `all_projects=true` reads that project only; the master overview passes it.
 
 ## Staleness rules
 
@@ -106,17 +108,17 @@ After the block, add 2-3 sentences of plain-language context:
 ============================================================
   WHAT YOU CAN DO
 ============================================================
-  /focus      What should I work on today?
-  /patterns   What patterns are emerging?
-  /retro      What happened this week?
-  /strategy   Think through a decision
-  /decide     Log a decision
+  /brain:focus      What should I work on today?
+  /brain:patterns   What patterns are emerging?
+  /brain:retro      What happened this week?
+  /brain:strategy   Think through a decision
+  /brain:decide     Log a decision
 ============================================================
 ```
 
 ## After output
 
-Ask: "Want to dig into one of these, or run `/focus`?"
+Ask: "Want to dig into one of these, or run `/brain:focus`?"
 
 ## Rules
 

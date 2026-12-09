@@ -22,7 +22,7 @@ See `AGENTS.md` at the project root. It is the cross-tool source of truth. This 
 
 4. **Output format:** fixed-column tables for `focus_get`, single-card format for `entity_read`. No long-form rephrasing of JSON.
 
-5. **Command vocabulary:** the user may type bare keywords (`brain`, `focus`, `decide`, `wrap`, `retro`, `patterns`, `graph`, `strategy`) with or without a leading `/`. Run the matching MCP tool sequence — do not search the repo for these words.
+5. **Command vocabulary:** the user may type bare keywords (`start`, `brain`, `focus`, `decide`, `wrap`, `retro`, `patterns`, `graph`, `strategy`) with or without a leading `/`. Run the matching MCP tool sequence (`start` gives the report in the AGENTS.md section "The `start` report") — do not search the repo for these words.
 
 6. **No todo lists for state-reading questions.** Call the tool, return the answer.
 

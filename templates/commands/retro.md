@@ -14,10 +14,10 @@ Arguments: `$ARGUMENTS` (optional : entity/project name, "weekly" or "monthly", 
 
 ## Primary tool sequence
 
-1. `mcp__brain-os__audit_log({days: 7})` (or 30) : what was actually written, decided, updated
-2. `mcp__brain-os__entity_read()` : current state of all entities
-3. `mcp__brain-os__pattern_detect()` : active patterns
-4. `mcp__brain-os__semantic_recall("this week", source_kind="session")` : cross-reference session context
+1. `mcp__brain-os__audit_log({days: 7, all_projects: true})` (or 30) : what was actually written, decided, updated
+2. `mcp__brain-os__entity_read(all_projects=true)` : current state of all entities
+3. `mcp__brain-os__pattern_detect(all_projects=true)` : active patterns
+4. `mcp__brain-os__semantic_recall("this week", source_kind="session", all_projects=true)` : cross-reference session context
 
 ## Analysis
 

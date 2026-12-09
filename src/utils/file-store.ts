@@ -31,10 +31,10 @@ let mcpServerRef: McpServer | null = null;
 export class BrainStoreNotFoundError extends Error {
   constructor(searchedFrom: string) {
     super(
-      `No Brain OS store found (searched ${searchedFrom} and its parents; ` +
+      `No BrainOS store found (searched ${searchedFrom} and its parents; ` +
       `BRAIN_DIR is not set). Refusing to create one implicitly. To fix: ` +
       `set BRAIN_DIR to your existing .brain directory in the MCP server config, ` +
-      `start the session from inside a Brain OS workspace, ` +
+      `start the session from inside a BrainOS workspace, ` +
       `call the brain_setup tool (asks the user to confirm the project folder first), ` +
       `or run \`npx brain-os init\` in the project root to create a new store.`
     );
