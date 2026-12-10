@@ -62,6 +62,9 @@ const mcpSession = (cwd, h, roots = null) => new Promise((ok) => {
   let buf = "", out = "", err = "", tools = null, rootsAsked = false, done = false;
   const finish = (how) => { if (done) return; done = true; clearTimeout(t); try { c.kill("SIGKILL"); } catch {} ok({ how, tools, rootsAsked, out, err }); };
   const t = setTimeout(() => finish("timeout"), 25000);
+  // a write to a server that has already exited fails later as an 'error' event
+  // (EPIPE), not as a throw; the exit is what the session reports
+  c.stdin.on("error", () => {});
   const send = (m) => { try { c.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n"); } catch {} };
   c.stderr.on("data", (d) => { err += d; });
   c.on("exit", (code) => setTimeout(() => finish(`exit ${code}`), 50));
@@ -172,6 +175,7 @@ test("mcp.sh after setup: the real server answers from the project and from a su
       let buf = "";
       const t = setTimeout(() => { c.kill("SIGKILL"); ok(buf); }, 20000);
       c.stdout.on("data", (d) => { buf += d; if (buf.includes('"id":1')) { clearTimeout(t); c.kill("SIGKILL"); ok(buf); } });
+      c.stdin.on("error", () => {}); // EPIPE if the server has already exited; the missing answer fails the match below
       c.stdin.write(init);
     });
     assert.match(out, /"serverInfo":\{"name":"brain-os"/, `served from ${cwd}`);
@@ -789,7 +793,8 @@ test("when every chosen tool's project files lead out of the project or into a G
 
 test("the Git-folder line names where the file lands, even when its folder doesn't exist yet", () => {
   const u = newRepo("p3-land");
-  symlinkSync(".GIT", join(u, ".cursor"));
+  // ".GIT" reaches ".git" only on a case-insensitive disk (macOS); elsewhere link ".git" itself
+  symlinkSync(existsSync(join(u, ".GIT")) ? ".GIT" : ".git", join(u, ".cursor"));
   const it = S.buildPlan(env(u, home())).items.find((i) => i.resource === "instruction" && i.tool === "cursor" && i.what.includes("brain-os-start.mdc"));
   assert.ok(it, "the rule item");
   assert.match(it.what, new RegExp(`leads into a Git folder \\(${realpathSync.native(u).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/\\.git/rules/brain-os-start\\.mdc\\)`));

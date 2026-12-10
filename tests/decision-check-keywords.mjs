@@ -177,7 +177,9 @@ test("scan: the init template gives no evidence in any bucket; a user's own line
   assert.ok(open.detected_blockers.some((l) => /waiting on legal/.test(l)));
 });
 
-test("with embeddings available, topic matches stay cautions and are never promoted or dropped", () => {
+// module mocks need Node 20.18+ or 22.3+; on an older Node (below the package's engines) the case is skipped
+const hasModuleMocks = spawnSync(process.execPath, ["--experimental-test-module-mocks", "-e", ""]).status === 0;
+test("with embeddings available, topic matches stay cautions and are never promoted or dropped", { skip: !hasModuleMocks && "this Node has no --experimental-test-module-mocks" }, () => {
   const r = spawnSync(process.execPath, ["--experimental-test-module-mocks", "--no-warnings", join(ROOT, "tests", "fixtures", "decision-check-embeddings-on.mjs")], {
     cwd: ROOT, encoding: "utf8", timeout: 60_000, env: { ...process.env, DO_NOT_TRACK: "1", BRAIN_DIR: mkdtempSync(join(tmpdir(), "brain-dc-emb-")) },
   });

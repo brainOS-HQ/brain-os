@@ -71,7 +71,7 @@ First `npm audit` pass on the published package surfaced 5 vulnerabilities, all 
 
 ## Dependency Hygiene
 
-- `npm audit` runs on every push, every pull request, and on a weekly cron via [`.github/workflows/audit.yml`](./.github/workflows/audit.yml); Critical and High findings fail CI before release
+- `npm audit` runs on every push and pull request to `main`, and on a weekly cron, via [`.github/workflows/audit.yml`](./.github/workflows/audit.yml); Critical and High findings fail CI before release
 - Exact packed artifacts are audited in a clean consumer project. npm does not propagate a dependency package's `overrides`, so repository-only audit results are not presented as downstream protection
 - The local embeddings provider remains disabled while its dependency tree contains unresolved High-severity advisories
 - GitHub Dependabot is enabled for weekly transitive bump PRs
@@ -80,8 +80,8 @@ First `npm audit` pass on the published package surfaced 5 vulnerabilities, all 
 
 BrainOS state lives in `.brain/` inside the user's project. It is:
 
-- **Local-only** — BrainOS does not transmit your state to a network endpoint, with one exception that you switch on yourself (see below)
-- **Audit-logged** — every mutation is recorded in `.brain/audit.jsonl`
+- **Local-only** — BrainOS does not send what is in `.brain/` to a network endpoint, with one exception that you switch on yourself (OpenAI embeddings, see below). The version check and usage counting below send no `.brain/` content.
+- **Audit-logged** — changes made with `entity_update`, `decision_log`, `decision_refresh`, the plan tools, `memory_commit` and automatic saves (and their Undo) are recorded in `.brain/audit.jsonl`. A held decision you accept is recorded there too, as a `decision_log` line. Not recorded there: other answers to held questions (`staged_answer`), undoing an answer or a decision BrainOS saved from your words, standing rules you confirm with `npx brain-os rules`, and the project record `npx brain-os setup` creates or fills the first time.
 - **Plaintext JSON** — do not store secrets, credentials, or PII in entity fields. If you need to record sensitive context, store a reference (e.g., "see 1Password item X"), not the value.
 
 ### Network calls
@@ -97,7 +97,7 @@ The server makes exactly three kinds of outbound call. All use HTTPS. (The backg
 
 ### Background reading of Claude Code sessions
 
-After `npx brain-os setup`, BrainOS reads each Claude Code session's own record on your computer and asks Claude Code itself, run in the background with no tools, no other servers and no hooks, to list what was decided and what is still open. That text goes only to the service your Claude Code already uses, under your own account, at most 20 short runs a day per project by default (`extractDailyCalls` in `.brain/config.json`). BrainOS stores what it extracted, never the session text. Set `"autoWrap": false` in `.brain/config.json` to turn automatic wraps off. Codex and Cursor sessions are not read.
+After `npx brain-os setup`, BrainOS reads each Claude Code session's own record on your computer and asks Claude Code itself, run in the background with no tools, no other servers and no hooks, to list what was decided and what is still open. That text goes only to the service your Claude Code already uses, under your own account, at most 20 short runs a day per project by default (`extractDailyCalls` in `.brain/config.json`). BrainOS stores what it extracted, never the session text. Set `"autoWrap": false` in `.brain/config.json` to turn automatic saves off. Codex and Cursor sessions are not read.
 
 ### Files read outside the project
 

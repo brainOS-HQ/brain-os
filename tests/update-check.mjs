@@ -105,7 +105,12 @@ test("offline, an error status, a bad body or a timeout: silent, nothing cached,
   }
   // a registry that never answers: given up at the timeout
   const d = fresh();
-  const hang = (url, init) => new Promise((_, fail) => init.signal.addEventListener("abort", () => fail(init.signal.reason)));
+  // AbortSignal.timeout() holds nothing open, so on Node 18 to 22 an empty event
+  // loop cancels the test; the interval stands in for the socket a real fetch keeps.
+  const hang = (url, init) => new Promise((_, fail) => {
+    const keep = setInterval(() => {}, 1000);
+    init.signal.addEventListener("abort", () => { clearInterval(keep); fail(init.signal.reason); }, { once: true });
+  });
   const t0 = Date.now();
   assert.equal(await U.refreshUpdateCache(opts(d, { fetch: hang, timeoutMs: 50 })), "failed");
   assert.ok(Date.now() - t0 < 2000);

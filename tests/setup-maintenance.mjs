@@ -368,7 +368,8 @@ for (const [label, tools] of [["Codex only", { "claude-code": false, codex: true
 test("setup --check exits 0 when everything works, and 1 when BrainOS files differ from what setup writes", async () => {
   const proj = newProject("p-check-ok");
   const home = join(ROOT, "check-ok-home");
-  mkdirSync(home, { recursive: true });
+  // Claude Code counts as installed (a ~/.claude folder) even where no `claude` is on PATH, such as CI
+  mkdirSync(join(home, ".claude"), { recursive: true });
   const art = S.artifactIdOf(PKG);
   // the same tools the command finds on this computer (no override), so both see the same plan
   const e = { home, project: proj, nodePath: process.execPath, artifactId: art.id, version: art.version };

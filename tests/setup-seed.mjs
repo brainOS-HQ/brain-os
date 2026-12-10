@@ -135,5 +135,8 @@ test("a promisor remote on a Git without --no-lazy-fetch: the seed reads nothing
   git(dir, "config", "remote.origin.promisor", "true");
   git(dir, "config", "remote.origin.partialclonefilter", "blob:none");
   assert.equal(Seed.collectSeed(dir, { gitVersion: "git version 2.40.0" }), null);
-  assert.ok(Seed.collectSeed(dir) !== null, "with this machine's Git (which stops lazy fetches) the seed still works");
+  // this machine's own Git: 2.45 and later stops lazy fetches, so the seed still works; an older one reads nothing
+  const [, major, minor] = /git version (\d+)\.(\d+)/.exec(execFileSync("git", ["--version"], { encoding: "utf8" })).map(Number);
+  if (major > 2 || (major === 2 && minor >= 45)) assert.ok(Seed.collectSeed(dir) !== null, "with this machine's Git (which stops lazy fetches) the seed still works");
+  else assert.equal(Seed.collectSeed(dir), null, "this machine's Git cannot stop lazy fetches, so the seed reads nothing");
 });

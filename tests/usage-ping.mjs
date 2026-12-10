@@ -297,7 +297,12 @@ test("failures: the default sender swallows a network error and a timeout and lo
 });
 
 test("failures: the default sender really gives up after 2 seconds", async () => {
-  const hang = (_u, i) => new Promise((_ok, fail) => i.signal.addEventListener("abort", () => fail(i.signal.reason)));
+  // AbortSignal.timeout() holds nothing open, so on Node 18 to 22 an empty event
+  // loop cancels the test; the interval stands in for the socket a real fetch keeps.
+  const hang = (_u, i) => new Promise((_ok, fail) => {
+    const keep = setInterval(() => {}, 1000);
+    i.signal.addEventListener("abort", () => { clearInterval(keep); fail(i.signal.reason); }, { once: true });
+  });
   const t0 = Date.now();
   assert.equal(await U.defaultSender(hang)("{}"), null);
   const took = Date.now() - t0;
@@ -305,9 +310,15 @@ test("failures: the default sender really gives up after 2 seconds", async () =>
 });
 
 test("CLI: the command waits at most 1 second for a message that never answers", async () => {
-  const o = onOpts({ now: clock("2026-12-01T10:00:00Z").now, send: () => new Promise(() => {}) });
+  // The wait timer is unref'd by design and a fake send holds nothing open, so on
+  // Node 18 to 22 an empty event loop would cancel the test; the interval stands in
+  // for the socket a real send keeps.
+  let keep;
+  const o = onOpts({ now: clock("2026-12-01T10:00:00Z").now, send: () => new Promise(() => { keep = setInterval(() => {}, 1000); }) });
   const t0 = Date.now();
-  assert.equal(await U.cliUsageBounded("init", [], true, () => {}, o), "late");
+  let r;
+  try { r = await U.cliUsageBounded("init", [], true, () => {}, o); } finally { clearInterval(keep); }
+  assert.equal(r, "late");
   const took = Date.now() - t0;
   assert.ok(took >= 900 && took < 2000, `waited ${took} ms`);
   assert.equal(U.CLI_WAIT_MS, 1000);

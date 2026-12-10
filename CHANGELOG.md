@@ -2,15 +2,15 @@
 
 All notable changes to BrainOS are documented here. This project uses [semantic versioning](https://semver.org/).
 
-## [0.12.0] — unreleased
+## [0.12.0] — 2026-12-10
 
-> New coding sessions start with what was decided, what's unfinished and what's next, and one command sets BrainOS up for Claude Code, Codex and Cursor.
+> New coding sessions start with what was decided, what's unfinished and what's next. One command sets BrainOS up for Claude Code and Cursor and installs its hooks for Codex; Codex also needs the server added once (see Known limits).
 
 ### Added
 
-- **`npx brain-os setup`.** Sets up BrainOS for Claude Code, Codex and Cursor in one step. It shows every change before making it, changes nothing until you say yes, and is safe to run again. `--dry-run` shows the plan, `--check` checks it, `--undo` reverses the last run, and `--remove` takes BrainOS out of the project (your `.brain` records are kept). `--remove --everywhere` turns BrainOS's hooks off on this computer; `--reinstall-hooks <tool>` turns them back on.
+- **`npx brain-os setup`.** Sets up BrainOS for Claude Code and Cursor in one step, and installs BrainOS's hooks for Codex (Codex also needs the server added once, see Known limits). It shows every change before making it, changes nothing until you say yes, and is safe to run again. `--dry-run` shows the plan, `--check` checks it, `--undo` reverses the last run, and `--remove` takes BrainOS out of the project (your `.brain` records are kept). `--remove --everywhere` turns BrainOS's hooks off on this computer; `--reinstall-hooks <tool>` turns them back on.
 - **A start note in every new session.** In a set-up project, each new session in Claude Code, Codex or Cursor starts with what was decided, what's unfinished, what comes next and how the repository compares with the record. Proposed decisions are shown apart, marked as not decided.
-- **`start`.** Type `start` (or `/brain:start` in Claude Code) for a one-screen report: where the project is heading, what needs your decision, what the agent can do meanwhile, and one place to start. It works the same in Claude Code, Codex, Cursor, Windsurf, Copilot and Zed.
+- **`start`.** Type `start` (or `/brain:start` in Claude Code) for a one-screen report: where the project is heading, what needs your decision, what the agent can do meanwhile, and one place to start. The same report is wired up for Codex and Cursor by the instruction lines setup writes, and for Windsurf, Copilot and Zed by the instruction files `npx brain-os init` writes. Each needs the BrainOS server connected (in Codex you add it yourself, see Known limits). It hasn't been tested end to end in those five tools.
 - **The project is recognised.** After a one-time `brain-os link` (setup does it for you), a session started in that folder is matched to its BrainOS project and checked against the repository it was linked to. If the match is unclear, you get nothing rather than the wrong project. In a linked folder, reads cover that project unless you name another one or ask for all.
 - **Automatic saves with Undo.** When a session is about to compact or ends without a wrap, BrainOS saves the routine parts (next step, progress, new open items) as one batch you can undo for 30 days. Anything bigger (status, blockers, decisions, plan moves) is held as a question for your yes and stays until you answer it. New tools: `wrap_prepare`, `wrap_undo`, `wrap_close`, `staged_list`, `staged_answer`, `wrap_skip_unread`.
 - **Undo keeps your questions.** Undoing an automatic save puts the project back as it was and keeps the questions that save held for you; the undo answer says how many still wait.
@@ -54,8 +54,9 @@ All notable changes to BrainOS are documented here. This project uses [semantic 
 
 ### Known limits
 
-- **Codex and Cursor: your decisions wait for your yes.** BrainOS reads finished Claude Code sessions on its own. It doesn't read Codex or Cursor sessions, so a decision you state in Codex or Cursor is recorded only after you confirm it. The BrainOS record your AI tool reads there, and `npx brain-os setup --check`, say so.
-- **Questions you already answered.** BrainOS doesn't check an agent's questions against the decisions you've already made, so an agent may still ask something you settled before.
+- **Codex and Cursor: your decisions wait for your yes.** BrainOS reads finished Claude Code sessions on its own. It doesn't read Codex or Cursor sessions, so a decision you state in Codex or Cursor is recorded only after you confirm it (in Codex, once you've added the BrainOS server, see the next point). The BrainOS record your AI tool reads there, and `npx brain-os setup --check`, say so.
+- **Codex: add the server yourself.** `npx brain-os setup` installs BrainOS's hooks for Codex: the start note, local message copies and the save after a session ends without a wrap. It does not connect the BrainOS server to Codex. Until you add it once (`codex mcp add brain-os -- npx -y brain-os serve`), `start`, the save after compaction and holding a decision for your yes don't work in Codex. Setup's last lines say Codex is ready once you approve its hooks, and `npx brain-os setup --check` can say Codex is working: both mean the hooks, not the server.
+- **Questions you already answered.** When an agent checks a plan with `decision_check`, BrainOS flags a conflict with a decision you made, but it doesn't check an agent's questions to you against those decisions, so an agent may still ask something you settled before.
 - **One project per window.** After `npx brain-os setup`, if your editor opens several folders in one window and they aren't all the same BrainOS project, BrainOS doesn't start in that window.
 - **Each project updates on its own; the hooks move together.** BrainOS's hooks (the start note, checkpoints and automatic saves in Claude Code, Codex and Cursor) are shared by every project on this computer, so the first project where you run `npx brain-os@latest setup` moves them all to the new version. Each other project's BrainOS server keeps the version it was set up with until you run `npx brain-os@latest setup` there too, and the start note there no longer shows the update line, because the hooks already run the new version.
 - With more than one project set up on this computer, `npx brain-os setup --undo` after an update takes this folder's BrainOS back to the previous version, but the shared hooks stay on the newer version, because other projects use them too.
@@ -63,10 +64,12 @@ All notable changes to BrainOS are documented here. This project uses [semantic 
 
 ### Tested so far
 
-- **macOS:** tested. Setup uses the system shell (`/bin/sh`).
-- **Linux:** not tested yet.
+- **Claude Code:** measured on this exact package on 10 Dec 2026, in Linux containers with Claude Code 2.1.325 and the model claude-sonnet-5-5: one small test project, 6 tasks, 5 new sessions per task, in 4 setups (30 sessions each). Sessions that got their task right, by the automatic scorer: BrainOS 0.12.0 29 of 30; hand-kept notes files in the repository and no BrainOS 25 of 30; BrainOS 0.11.2 22 of 30; no notes files and no BrainOS (only the code and a short CLAUDE.md) 17 of 30. Against the hand-kept notes, 0.12.0 was level on four of the five tasks the repository can answer (5 of 5 each) and ahead on the task about a decision saved in BrainOS and written nowhere in the repository (5 of 5 against 0 of 5). On the fifth repository task, noticing that a recorded next step was already done, the scorer counted 4 of 5 for 0.12.0 and 5 of 5 for the notes; a full read of those answers, done by a separate AI reviewer with one standard for every setup, counts 5 of 5 for both. A small test: one project, one model, Claude Code only.
+- **macOS:** the automated tests run here. Setup uses the system shell (`/bin/sh`).
+- **Linux:** the automated tests run on Linux (Ubuntu, Node 20 and 22), and the Claude Code test above, setup included, ran in Linux containers. Codex and Cursor haven't been tried on Linux.
 - **Windows:** `npx brain-os setup` doesn't support Windows.
-- **Cursor:** hasn't been tested end to end yet. Only setup's Cursor part was checked with the Cursor command-line agent: it finds the BrainOS server and asks you to approve it.
+- **Codex:** not tested end to end in this release. Only setup was checked: the plan and files it writes for Codex, and that the connect command (`codex mcp add brain-os -- npx -y brain-os serve`, codex-cli 0.144.1) adds the BrainOS server to Codex's settings. The start note, the saves and `start` haven't been tried in a real Codex session yet.
+- **Cursor:** not tested end to end in this release. Only setup's Cursor part was checked with the Cursor command-line agent: it finds the BrainOS server and asks you to approve it. The start note, the saves and `start` haven't been tried in a real Cursor session yet.
 
 ### Edge cases
 

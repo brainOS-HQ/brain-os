@@ -79,6 +79,8 @@ claude mcp add brain-os -- npx -y brain-os serve
 
 **Cursor:** `npx brain-os setup` adds BrainOS to `.cursor/mcp.json` for you. Cursor then asks you to approve the BrainOS server once in a new chat (or run `cursor-agent mcp enable brain-os`).
 
+**Codex:** `npx brain-os setup` adds BrainOS's hooks but not the server. Add the server once with `codex mcp add brain-os -- npx -y brain-os serve`.
+
 **Other clients** (or Cursor by hand):
 
 ```json
