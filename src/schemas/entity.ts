@@ -31,6 +31,8 @@ export interface Entity {
   metadata: Record<string, unknown>;
   created_at: string;
   last_updated: string;
+  /** Server-written stamps: where and when each tracked text came from. */
+  provenance?: import("../utils/provenance.js").Provenance;
 }
 
 export interface EntitySummary {
@@ -44,4 +46,6 @@ export interface EntitySummary {
   next_move: string;
   staleness: string;
   last_updated: string;
+  /** The newest decision's text at its current value, clipped; absent when none. */
+  last_decision?: string;
 }

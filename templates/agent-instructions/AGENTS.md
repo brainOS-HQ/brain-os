@@ -1,3 +1,4 @@
+<!-- brain-os:agents-template:begin -->
 # AGENTS.md
 
 Agent operating instructions for projects using Brain OS.
@@ -33,7 +34,7 @@ Users should not need to know commands or tool names to use Brain OS. When the u
 | "What should I work on?" | `focus_get` |
 | "Remember that Stripe is on hold" | `entity_update` with `mode: parked` |
 | "What did I say I was doing next for X?" | `entity_read(entity_id)` |
-| "How are my projects doing?" | `entity_read()` (all) |
+| "How are my projects doing?" | `entity_read(all_projects=true)` (all) |
 
 After a silent tool call, confirm in plain language what was saved:
 
@@ -47,7 +48,7 @@ Do not name tools, fields, schemas, or IDs in user-facing output. The user sees 
 
 ## Session start
 
-At the start of a conversation, silently call `entity_read()` to load current state. Do not dump a full overview unless the user asks for one. Instead:
+At the start of a conversation, silently call `entity_read()` to load current state (in a folder linked to a project, that project only). Do not dump a full overview unless the user asks for one. Instead:
 
 - If something is stale or blocked, mention it briefly: "Heads up — the payments project hasn't been touched in 3 weeks."
 - If a decision has an upcoming review date, surface it: "You said you'd revisit the pricing model this week."
@@ -70,11 +71,11 @@ If `entity_read()` returns no entities, this is a new user. Do not show tool lis
 
 4. **Create the entity.** Call `entity_update` with the extracted fields. If they mentioned multiple projects, create one entity each — but keep it to what they actually said, do not invent fields.
 
-5. **Log any decision.** If they stated a commitment or choice, call `decision_check` first, then `decision_log`. Confirm: "Noted — I'll remember that you decided [decision]."
+5. **Log any decision.** If they stated a commitment or choice, call `decision_check` first, then `decision_log`, in the same turn. In a local session pass `origin: "human"`, their exact sentence as `words`, their reason in their own words as `why_words`, the options they rejected as `alternatives`, and the session id: BrainOS records it at once when it finds those words in their own message, and otherwise holds it for their yes. Show the receipt it returns.
 
 6. **Show what matters now.** Call `focus_get` and show the result. This proves the loop: they talked, the system listened, and now it can tell them what to focus on.
 
-7. **Close with:** "You're set up. Next time I'll remember where you left off."
+7. **Close with:** "You're set up. Your next session starts with what we did today."
 
 Keep the whole exchange to 2-3 messages. Do not over-ask. If they give a short answer, work with what you have — a single entity with a name and next move is enough to start.
 
@@ -173,25 +174,38 @@ If the user asks "what should I work on" / "what's the state of X" / "is this de
 
 ## Command vocabulary
 
-Slash commands (`/brain`, `/focus`, etc.) are a Claude-Code-specific feature and do not exist in Copilot, JetBrains, etc. To give the same UX in any client, treat these **bare keywords** as command shortcuts when the user types them in chat. Match the leading word case-insensitively.
+Slash commands (`/brain`, `/brain:focus`, etc.) are a Claude-Code-specific feature and do not exist in Copilot, JetBrains, etc. To give the same UX in any client, treat these **bare keywords** as command shortcuts when the user types them in chat. Match the leading word case-insensitively.
 
 | Keyword | Run | Output |
 |---|---|---|
-| `brain` (no arg) | `entity_read()` + `pattern_detect()` + `focus_get(max_results=3)` | Master overview table |
+| `brain` (no arg) | `entity_read(all_projects=true)` + `pattern_detect(all_projects=true)` + `focus_get(all_projects=true, max_results=3)` | Master overview table |
 | `brain <entity-id>` | `entity_read(entity_id)` + `plan_read(entity_id)` + `decision_check("scan", entity_id)` | Single-entity card |
+| `start` or `start <project>` | `session_bootstrap(cwd=<this folder>, report="start")`, then the steps it returns | The `start` report: goal + progress, what needs your decision, what the agent can do now, since last time, one place to start |
 | `focus` | `context_resolve(user_message, files_touched=[client workspace path])` → if resolved, `project_evidence_scan(root_path=workspace, entity_id=<matched>)` → `focus_get(entity_id=<matched>)`; otherwise `focus_get(max_results=3)` | Operating brief (FOCUS NOW / human-needed / agent-safe / do-not-touch / evidence used) when repo evidence exists; otherwise scoped/global priorities table + do-not-do + staleness alerts. |
 | `focus <entity>` | `context_resolve(user_message=<entity>)` → `focus_get(entity_id=<matched>)` | Scoped priority for that entity only. |
 | `focus <constraints>` | `context_resolve(user_message, files_touched=[client workspace path])` → if resolved, `project_evidence_scan(root_path=workspace, entity_id=<matched>)` → `focus_get(entity_id=<matched>, constraints)`; otherwise `focus_get(constraints)` global | Same, scoped by constraints (e.g. "only 2 hours", "low energy") |
 | `decide` or `decide <topic>` | Guide user through `decision_log` with `decision_check` first | Logged decision summary (id, date, decision, why) |
+| `queue` or `queue <project>` | `plan_read(entity_id)` + `entity_read(entity_id)` + `decision_review(entity_id, limit=5)`; no project: `entity_read(all_projects=true)` + `decision_review(all_projects=true)` | What's coming up: plan steps, backlog, overdue decision reviews |
+| `reconcile` or `reconcile <project>` | `decision_review(entity_id?, root_path?)`, then for each item the user confirms `decision_refresh` or `decision_log(supersedes=[id])` | Overdue decisions walked one by one: still true, needs evidence, changed, or archive. Nothing changes without the user's yes |
 | `wrap` | `entity_read()` to find dirty entities + propose `entity_update` calls | Wrap summary, ask before mutating |
-| `retro` | `entity_read()` + `pattern_detect(scope="recent")` + `semantic_recall("last 7 days")` | Weekly retro narrative grouped by entity |
-| `patterns` | `pattern_detect()` | Active patterns + new patterns + risk lines |
-| `graph` or `graph <entity>` | `entity_read()` to walk `related_entities` | ASCII relationship graph |
+| `retro` | `entity_read(all_projects=true)` + `pattern_detect(scope="recent", all_projects=true)` + `semantic_recall("last 7 days", all_projects=true)` | Weekly retro narrative grouped by entity |
+| `patterns` | `pattern_detect(all_projects=true)` | Active patterns + new patterns + risk lines |
+| `graph` or `graph <entity>` | `entity_read(all_projects=true)` to walk `related_entities` | ASCII relationship graph |
 | `strategy <question>` | `semantic_recall(question)` + `decision_check(question)` | Decision-framework analysis |
+
+`/brain:<word>` in BrainOS output means the keyword `<word>`.
 
 For focus scoping, client-visible workspace/folder context is a weak intent signal. It may be passed to `context_resolve` as `files_touched`, but explicit user project names win. Do not use MCP server `process.cwd()` for scoping; it reflects server launch location, not necessarily the user's current workspace.
 
-If the user types `/brain` or `/focus` etc. in a client that doesn't support custom slash commands, treat the leading `/` as a hint and run the matching command anyway.
+If the user types `/brain` or `/brain:focus` etc. in a client that doesn't support custom slash commands, treat the leading `/` as a hint and run the matching command anyway.
+
+---
+
+## The `start` report
+
+When the user types `start` (with or without a leading `/`, optionally followed by a project name), give this report. It is the same report as Claude Code's `/brain:start`. It needs a project folder or project, so it is for local tools only.
+
+Call `session_bootstrap(cwd=<this folder>, report="start")`. Pass this folder only, never another path. It returns the start record followed by the report's steps, format and rules (the same text as Claude Code's start command). Follow them exactly: the report opens the reply, with nothing printed above it. If a project name follows `start`, the steps say how to scope to it.
 
 ---
 
@@ -211,3 +225,4 @@ Skip the staleness alert for entities with `mode = parked` or `archived`.
 ## Drift check
 
 If your first action on a state question is reading files under `.brain/` directly (entity JSON, decisions log, pulse markdown), **stop**. Route through the MCP tools above. Direct file reads bypass the audit log and miss derived fields that the tools compute.
+<!-- brain-os:agents-template:end -->

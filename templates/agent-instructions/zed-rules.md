@@ -16,7 +16,7 @@ See [`AGENTS.md`](../AGENTS.md) at the project root. It is the cross-tool source
 
 4. **Output format:** fixed-column tables for `focus_get`, single-card format for `entity_read`. No long-form rephrasing of tool output.
 
-5. **Command vocabulary:** when the user types bare keywords (`brain`, `focus`, `decide`, `wrap`, `retro`, `patterns`, `graph`, `strategy`) with or without a leading `/`, run the matching MCP tool sequence per the AGENTS.md command table.
+5. **Command vocabulary:** when the user types bare keywords (`start`, `brain`, `focus`, `decide`, `wrap`, `retro`, `patterns`, `graph`, `strategy`) with or without a leading `/`, run the matching MCP tool sequence per the AGENTS.md command table; `start` gives the report in its section "The `start` report".
 
 6. **No todo lists for state-reading questions.** Call the tool, return the answer.
 

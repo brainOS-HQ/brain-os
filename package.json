@@ -1,6 +1,6 @@
 {
   "name": "brain-os",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "mcpName": "io.github.brainOS-HQ/brain-os",
   "description": "One memory across your AI tools. Keep decisions, plans and next steps connected across ChatGPT, Claude, Cursor and other supported AI apps. Not just your conversations: what you decided and why, what's blocked, and what's next.",
   "type": "module",
@@ -16,13 +16,13 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc",
     "dev": "tsc --watch",
     "start": "node dist/index.js",
     "serve": "node dist/index.js",
-    "test": "npm run build && node --test tests/smoke.mjs tests/store-integrity.mjs",
+    "test": "npm run build && BRAINOS_EXTRACT_SPAWN=0 node --test tests/smoke.mjs tests/store-integrity.mjs tests/decision-lookup.mjs tests/project-recognition.mjs tests/provenance.mjs tests/entity-update-receipt.mjs tests/start-pack.mjs tests/start-pack-security.mjs tests/entity-store.mjs tests/auto-wrap.mjs tests/auto-wrap-recovery.mjs tests/wrap-durability.mjs tests/decision-saved-once.mjs tests/decision-replace-questions.mjs tests/staged-undone-copy.mjs tests/staged-commit-cap.mjs tests/hooks.mjs tests/setup-plan.mjs tests/setup-apply.mjs tests/setup-run.mjs tests/setup-maintenance.mjs tests/setup-global.mjs tests/setup-undo-lock.mjs tests/setup-routing-absent-folder.mjs tests/setup-seed.mjs tests/promisor.mjs tests/privacy-template.mjs tests/start-command.mjs tests/command-names.mjs tests/setup-cursor-git.mjs tests/version.mjs tests/update-check.mjs tests/usage-ping.mjs tests/test-list.mjs tests/scope-guard.mjs tests/scope-guard-class.mjs tests/standing-rules.mjs tests/lossless-wrap.mjs tests/lossless-wrap-review.mjs tests/extract-state.mjs tests/decision-keywords.mjs tests/decision-check-keywords.mjs",
     "privacy-scan": "node scripts/privacy-scan.mjs --git",
-    "prepublishOnly": "npm run build && node scripts/privacy-scan.mjs --pack",
+    "prepublishOnly": "npm run build && node scripts/check-pack.mjs && node scripts/privacy-scan.mjs --pack",
     "metrics": "node scripts/fetch-metrics.mjs"
   },
   "keywords": [

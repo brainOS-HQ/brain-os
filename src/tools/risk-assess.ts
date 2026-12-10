@@ -270,7 +270,7 @@ function detectLocalToExternal(lower: string, action: string): string[] {
     reasons.push("Writing to an external API or webhook has side effects outside this session.");
   }
   if (sendsData(action)) {
-    reasons.push("This command sends data from this machine to another host.");
+    reasons.push("This command sends data from this computer to another host.");
   }
 
   return reasons;
@@ -313,7 +313,7 @@ function detectSecurity(input: RiskAssessInput): string[] {
 
 // Returned when no rule matched. It carries no verdict: not "low", not "safe".
 const NOT_ASSESSED_REASON =
-  "No Brain OS risk rule matched this action, so it was not assessed. This is not a safety verdict: " +
+  "No BrainOS risk rule matched this action, so it was not assessed. This is not a safety verdict: " +
   "the rules cover a fixed list of patterns, and an action outside that list can still be destructive.";
 
 function notAssessed(preFilterSkipped: boolean): RiskAssessResult {

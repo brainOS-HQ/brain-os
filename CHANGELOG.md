@@ -1,6 +1,81 @@
 # Changelog
 
-All notable changes to Brain OS are documented here. This project uses [semantic versioning](https://semver.org/).
+All notable changes to BrainOS are documented here. This project uses [semantic versioning](https://semver.org/).
+
+## [0.12.0] — 2026-12-10
+
+> New coding sessions start with what was decided, what's unfinished and what's next. One command sets BrainOS up for Claude Code and Cursor and installs its hooks for Codex; Codex also needs the server added once (see Known limits).
+
+### Added
+
+- **`npx brain-os setup`.** Sets up BrainOS for Claude Code and Cursor in one step, and installs BrainOS's hooks for Codex (Codex also needs the server added once, see Known limits). It shows every change before making it, changes nothing until you say yes, and is safe to run again. `--dry-run` shows the plan, `--check` checks it, `--undo` reverses the last run, and `--remove` takes BrainOS out of the project (your `.brain` records are kept). `--remove --everywhere` turns BrainOS's hooks off on this computer; `--reinstall-hooks <tool>` turns them back on.
+- **A start note in every new session.** In a set-up project, each new session in Claude Code, Codex or Cursor starts with what was decided, what's unfinished, what comes next and how the repository compares with the record. Proposed decisions are shown apart, marked as not decided.
+- **`start`.** Type `start` (or `/brain:start` in Claude Code) for a one-screen report: where the project is heading, what needs your decision, what the agent can do meanwhile, and one place to start. The same report is wired up for Codex and Cursor by the instruction lines setup writes, and for Windsurf, Copilot and Zed by the instruction files `npx brain-os init` writes. Each needs the BrainOS server connected (in Codex you add it yourself, see Known limits). It hasn't been tested end to end in those five tools.
+- **The project is recognised.** After a one-time `brain-os link` (setup does it for you), a session started in that folder is matched to its BrainOS project and checked against the repository it was linked to. If the match is unclear, you get nothing rather than the wrong project. In a linked folder, reads cover that project unless you name another one or ask for all.
+- **Automatic saves with Undo.** When a session is about to compact or ends without a wrap, BrainOS saves the routine parts (next step, progress, new open items) as one batch you can undo for 30 days. Anything bigger (status, blockers, decisions, plan moves) is held as a question for your yes and stays until you answer it. New tools: `wrap_prepare`, `wrap_undo`, `wrap_close`, `staged_list`, `staged_answer`, `wrap_skip_unread`.
+- **Undo keeps your questions.** Undoing an automatic save puts the project back as it was and keeps the questions that save held for you; the undo answer says how many still wait.
+- **Progress survives a crash.** With local message copies on (setup asks once), your own messages are kept on your computer during a session, with checkpoints at commits and turn ends. After a crash, the next session shows what was saved and what may be missing.
+- **Claude Code sessions are read for you.** After a Claude Code session, BrainOS asks Claude Code itself, run in the background with no tools, to list what was decided and what is still open, and saves it the same way (routine parts with Undo, the rest held for your yes). It uses your own Claude Code, at most 20 short runs a day per project by default. The session text is never stored.
+- **Your decisions, in your words.** When you state a decision in a Claude Code session, BrainOS checks your exact words against that session's own record and saves it at once, with your reason and the options you turned down, and a receipt with Undo. If it can't confirm the words are yours, it holds the decision for your yes and says why.
+- **Decision lookup without an embeddings key.** Asked about one project, `semantic_recall` finds that project's decisions by their words when no OpenAI key is set, and `decision_check` also lists up to 3 related decisions.
+- **Update notices.** Once a day BrainOS checks npm for a newer version. If there is one, the next start note shows one line with the one command to run: `npx brain-os@latest setup` in the project folder, then restart your AI tool. BrainOS never downloads or installs anything by itself. `npx brain-os setup --check` shows the running version.
+- **Usage counting.** On each day BrainOS is used, it sends one small message so we know how many installs are in use. The first tool result after upgrading, and the terminal output of `init`, `setup` and `link`, show this notice:
+
+  > BrainOS notice: BrainOS counts how many installs are in use. On each day it is used, it sends a random installation ID, the BrainOS version and the date. That's all. Usage counting never reads your content or your files, and never sends anything you save, ask or work on. The ID is not linked to your name, email or account. Our hosting provider, Cloudflare, processes your internet address to deliver the message; we do not save it. Turn it off anytime: run npx brain-os telemetry off or set DO_NOT_TRACK=1.
+
+  The message is a `POST` to `https://app.brainos-hq.com/usage/ping` with exactly `{"install_id", "version", "date"}`. The random ID lives in `~/.config/brain-os/usage.json`. It is never sent from CI, a development checkout, a package marked private or a prerelease version, and never by `npm install`. It runs after the tool result is returned, tries once with a 2 second timeout, and never slows or breaks a tool call.
+- **`npx brain-os telemetry off | on | status`.** `off` saves the off setting and deletes the random ID. `DO_NOT_TRACK=1` seen by a server start, a tool call or any `brain-os` command saves the same setting, so an editor that starts BrainOS without your shell variables stays off too.
+- **Standing rules.** An agent can propose that one of your decisions becomes a standing rule; you confirm each one yourself with `npx brain-os rules` in a terminal. Confirmed rules reach your AI tool at the start of every new session and again after the conversation is compacted: in Claude Code, Codex and Cursor through the start note once `npx brain-os setup` is done (Codex after you approve its hooks; Cursor with your first message), and in other tools when the agent loads the BrainOS start record, for example when you type `start`.
+- **`/brain:strategy`** now installs with the other commands (it was listed before but never shipped).
+- **Cursor:** setup adds BrainOS to the project's `.cursor/mcp.json` (Cursor asks you to approve it once). Its start rule has its own file, `.cursor/rules/brain-os-start.mdc`, so it never clashes with `brain-os init`'s `.cursor/rules/brain-os.mdc`.
+
+### Changed
+
+- **Updating:** for an install made by setup, the update command is now `npx brain-os@latest setup`, run in the project folder. The old line named `npx brain-os@latest serve`, which doesn't update a setup install. Installs started with plain `npx brain-os serve` keep the serve command.
+- **The version check** runs at most once a day, gives up after 2 seconds, and is off when `DO_NOT_TRACK` is set or in CI.
+- **`wrap_auto` now needs `wrap_prepare` first** and takes a fixed set of fields (any other field rejects the call). Older automatic-wrap records are still shown by `/brain:wrap` and `start`.
+- **Commands are named `/brain:*` everywhere** in the instructions BrainOS writes (`/brain:focus`, `/brain:wrap`, …). The README no longer mentions bare `/focus`-style aliases, which were never installed.
+- **Instruction files BrainOS wrote earlier and you never edited are refreshed** by `init`; a file you edited is never touched.
+
+### Removed
+
+- The opt-in PreCompact and SessionEnd Python hook templates. `npx brain-os setup` now installs BrainOS's own hooks for Claude Code, Codex and Cursor.
+
+### Security and privacy
+
+- **Setup never writes into a Git folder,** and never through a link that leads out of the project. Your own files stay out of Git through small `.gitignore` files inside `.brain/` and `.claude/`.
+- **The BrainOS entry in `.mcp.json` and `.cursor/mcp.json` is the same on every computer and holds no personal data,** so it is safe to commit. It starts BrainOS only in a folder you set up, and only with that folder's own `.brain`.
+- **Setup also writes in your home folder:** program files and settings in `~/.config/brain-os/`, and BrainOS's hook entries in `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.cursor/hooks.json`. The plan lists each one before you say yes. `--remove` keeps the shared entries while another project still uses them, and always leaves BrainOS's Claude Code entries in `~/.claude/settings.json` (they do nothing in a folder that isn't set up); `--remove --everywhere` turns the hooks off on this computer.
+- Local message copies never leave your computer; they're deleted after a successful save, or after 7 days.
+
+### Fixed
+
+- The server reports its real version, and the update line appears only for a newer release.
+
+### Known limits
+
+- **Codex and Cursor: your decisions wait for your yes.** BrainOS reads finished Claude Code sessions on its own. It doesn't read Codex or Cursor sessions, so a decision you state in Codex or Cursor is recorded only after you confirm it (in Codex, once you've added the BrainOS server, see the next point). The BrainOS record your AI tool reads there, and `npx brain-os setup --check`, say so.
+- **Codex: add the server yourself.** `npx brain-os setup` installs BrainOS's hooks for Codex: the start note, local message copies and the save after a session ends without a wrap. It does not connect the BrainOS server to Codex. Until you add it once (`codex mcp add brain-os -- npx -y brain-os serve`), `start`, the save after compaction and holding a decision for your yes don't work in Codex. Setup's last lines say Codex is ready once you approve its hooks, and `npx brain-os setup --check` can say Codex is working: both mean the hooks, not the server.
+- **Questions you already answered.** When an agent checks a plan with `decision_check`, BrainOS flags a conflict with a decision you made, but it doesn't check an agent's questions to you against those decisions, so an agent may still ask something you settled before.
+- **One project per window.** After `npx brain-os setup`, if your editor opens several folders in one window and they aren't all the same BrainOS project, BrainOS doesn't start in that window.
+- **Each project updates on its own; the hooks move together.** BrainOS's hooks (the start note, checkpoints and automatic saves in Claude Code, Codex and Cursor) are shared by every project on this computer, so the first project where you run `npx brain-os@latest setup` moves them all to the new version. Each other project's BrainOS server keeps the version it was set up with until you run `npx brain-os@latest setup` there too, and the start note there no longer shows the update line, because the hooks already run the new version.
+- With more than one project set up on this computer, `npx brain-os setup --undo` after an update takes this folder's BrainOS back to the previous version, but the shared hooks stay on the newer version, because other projects use them too.
+- **Reading Claude Code sessions uses your own Claude Code,** at most 20 short background runs a day per project by default. Set `extractDailyCalls` in `.brain/config.json` to change it.
+
+### Tested so far
+
+- **Claude Code:** measured on this exact package on 10 Dec 2026, in Linux containers with Claude Code 2.1.325 and the model claude-sonnet-5-5: one small test project, 6 tasks, 5 new sessions per task, in 4 setups (30 sessions each). Sessions that got their task right, by the automatic scorer: BrainOS 0.12.0 29 of 30; hand-kept notes files in the repository and no BrainOS 25 of 30; BrainOS 0.11.2 22 of 30; no notes files and no BrainOS (only the code and a short CLAUDE.md) 17 of 30. Against the hand-kept notes, 0.12.0 was level on four of the five tasks the repository can answer (5 of 5 each) and ahead on the task about a decision saved in BrainOS and written nowhere in the repository (5 of 5 against 0 of 5). On the fifth repository task, noticing that a recorded next step was already done, the scorer counted 4 of 5 for 0.12.0 and 5 of 5 for the notes; a full read of those answers, done by a separate AI reviewer with one standard for every setup, counts 5 of 5 for both. A small test: one project, one model, Claude Code only.
+- **macOS:** the automated tests run here. Setup uses the system shell (`/bin/sh`).
+- **Linux:** the automated tests run on Linux (Ubuntu, Node 20 and 22), and the Claude Code test above, setup included, ran in Linux containers. Codex and Cursor haven't been tried on Linux.
+- **Windows:** `npx brain-os setup` doesn't support Windows.
+- **Codex:** not tested end to end in this release. Only setup was checked: the plan and files it writes for Codex, and that the connect command (`codex mcp add brain-os -- npx -y brain-os serve`, codex-cli 0.144.1) adds the BrainOS server to Codex's settings. The start note, the saves and `start` haven't been tried in a real Codex session yet.
+- **Cursor:** not tested end to end in this release. Only setup's Cursor part was checked with the Cursor command-line agent: it finds the BrainOS server and asks you to approve it. The start note, the saves and `start` haven't been tried in a real Cursor session yet.
+
+### Edge cases
+
+- **Two windows on one project:** typing `start` in one window can call that window's own session "your last session" when the other window sent the newest message.
+- **Tools that don't say which folders are open:** when such a tool runs BrainOS from your home folder or `/`, messages kept from a session that ended without a final save can show in any linked project you start in.
+- **Windows line endings:** an instruction file an earlier BrainOS wrote with Windows line endings isn't refreshed by `init`. Delete it and run `npx brain-os init` again. A file you edited is never touched.
 
 ## [0.11.2] — 2026-11-17
 

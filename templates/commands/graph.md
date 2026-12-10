@@ -12,9 +12,9 @@ Arguments: `$ARGUMENTS` (optional : an entity name for its connections, or "full
 
 ## Primary tool sequence
 
-1. `mcp__brain-os__entity_read()` : all entities and their `related_entities` fields
-2. `mcp__brain-os__pattern_detect()` : shared themes
-3. `mcp__brain-os__semantic_recall(query, source_kind="decision")` : cross-entity decisions
+1. `mcp__brain-os__entity_read(all_projects=true)` : all entities and their `related_entities` fields
+2. `mcp__brain-os__pattern_detect(all_projects=true)` : shared themes
+3. `mcp__brain-os__semantic_recall(query, source_kind="decision", all_projects=true)` : cross-entity decisions
 
 ## If entity name given : connections view
 

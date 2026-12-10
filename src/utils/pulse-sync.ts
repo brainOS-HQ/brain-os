@@ -47,7 +47,7 @@ function renderPulse(entity: Entity): string {
   lines.push(`# ${entity.name || entity.id} — Pulse`);
   lines.push("");
   lines.push(`> Auto-generated from \`.brain/entities/${entity.id}.json\`. Do not edit by hand.`);
-  lines.push(`> Mutate via \`mcp__brain-os__entity_update\` or other Brain OS mutating tools.`);
+  lines.push(`> Mutate via \`mcp__brain-os__entity_update\` or other BrainOS mutating tools.`);
   lines.push("");
 
   field(lines, "status", e.status);

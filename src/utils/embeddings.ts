@@ -102,7 +102,7 @@ async function initProvider(): Promise<void> {
       // We can't tell whether the key was pasted inline or referenced from the shell
       // (both arrive via process.env), so this is a nudge, not a hard check.
       process.stderr.write(
-        "Brain OS: OpenAI embeddings active. Keep OPENAI_API_KEY out of plaintext config — " +
+        "BrainOS: OpenAI embeddings active. Keep OPENAI_API_KEY out of plaintext config — " +
           'reference it as "${OPENAI_API_KEY}" in your MCP env.\n'
       );
     } catch (e) {
@@ -263,6 +263,8 @@ export async function semanticRecall(
     threshold?: number;
     sourceKind?: string;
     facet?: StoredEmbedding["facet"];
+    /** Scope guard: only these source ids may be returned, filtered before the cut to k. */
+    keepIds?: ReadonlySet<string>;
   }
 ): Promise<RecallResult[]> {
   const k = options?.k ?? 5;
@@ -302,10 +304,23 @@ export async function semanticRecall(
       similarity: cosine(queryVec, e.vector),
     }))
     .filter((e) => e.similarity >= threshold)
+    .filter((e) => !options?.keepIds || options.keepIds.has(e.source_id))
     .sort((a, b) => b.similarity - a.similarity)
     .slice(0, k);
 
   return scored;
+}
+
+/** Every source id of one kind that has a stored vector (scope guard session rule). */
+export async function listSourceIdsOfKind(sourceKind: string): Promise<Set<string>> {
+  return new Set((await loadEmbeddings()).filter((e) => e.source_kind === sourceKind).map((e) => e.source_id));
+}
+
+/** Tests only: replace the provider (null = read BRAIN_EMBEDDINGS again on the next call). */
+export function setEmbeddingProviderForTest(provider: { name: "local" | "openai"; embed: EmbedFn } | null): void {
+  activeProvider = provider;
+  initError = null;
+  initPromise = provider ? Promise.resolve() : null;
 }
 
 export async function getProviderInfo(): Promise<{

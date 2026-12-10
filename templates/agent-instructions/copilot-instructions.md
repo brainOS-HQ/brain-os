@@ -21,6 +21,6 @@ All agent instructions for this project live in [`AGENTS.md`](../AGENTS.md). Fol
 
 4. **Mutation safety.** Before any `decision_log`, `entity_update`, or `plan_*`, call `decision_check` with a short description of the proposed action. If status is `conflict`, do NOT proceed without explicit user confirmation.
 
-5. **Command vocabulary.** When the user types `brain`, `focus`, `decide`, `wrap`, `retro`, `patterns`, `graph`, or `strategy` in chat (with or without a leading `/`), run the matching MCP tool sequence from the table in AGENTS.md. Do not search the repo for these words.
+5. **Command vocabulary.** When the user types `start`, `brain`, `focus`, `decide`, `wrap`, `retro`, `patterns`, `graph`, or `strategy` in chat (with or without a leading `/`), run the matching MCP tool sequence from the table in AGENTS.md; `start` gives the report in its section "The `start` report". Do not search the repo for these words.
 
 6. **Terseness.** Don't end every response with "would you like me to do X, Y, or Z?" — one suggested next move is enough.

@@ -14,7 +14,9 @@ import { AuditEntry } from "../utils/audit.js";
 // Tools whose audit entries represent a real state mutation worth wrapping.
 // Read-only tools (entity_read, focus_get, decision_check, audit_log, etc.)
 // are intentionally excluded — looking at state is not unwrapped work.
-const MUTATING_TOOLS = new Set([
+// The automatic wrap's saved audit counts carry a hash of this set
+// (wrap-ledger.ts COUNTED_TOOLS): changing it makes the next read start over.
+export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "entity_update",
   "decision_log",
   "decision_refresh",

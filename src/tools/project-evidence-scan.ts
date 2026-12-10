@@ -1,4 +1,5 @@
 import { readdirSync, existsSync, statSync, lstatSync, openSync, readSync, closeSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, resolve, basename } from "node:path";
 import { execFileSync } from "node:child_process";
 import { devNull } from "node:os";
@@ -61,6 +62,44 @@ const MARKERS: Array<{ re: RegExp; bucket: keyof ProjectEvidenceScanResult }> = 
   { re: /\bblocked\b|\bblocker\b/i, bucket: "detected_blockers" },
   { re: /\bparallel\b|agent[\s_-]*safe|safe to run/i, bucket: "safe_parallel_work" },
 ];
+
+// The AGENTS.md that `brain-os init` writes is instructions, not project
+// state: its example lines ("I'm blocked on API keys") are not blockers. The
+// template sits between these markers, and the scan skips that region (an
+// opening marker with no closing marker skips nothing). Older installs have
+// no markers, so their known template lines are skipped by the hash of the
+// trimmed line (from the 0.11.2 and 0.12.0 templates). A line the
+// user wrote outside the markers is still reported.
+export const AGENTS_TEMPLATE_BEGIN = "<!-- brain-os:agents-template:begin -->";
+export const AGENTS_TEMPLATE_END = "<!-- brain-os:agents-template:end -->";
+const KNOWN_TEMPLATE_LINES = new Set([
+  "c0d78672476c39f07b4ddf53defff6668a24a458c224ba9f41c24283b766580a",
+  "5cac9fce8db81ba58299a5822e3dba081c1c920624f7a5410cdf8e59a1d7c3b2",
+  "0082c488dd8dc782e3a51cb3e450e5af25a0544afcdeb49a5dfb7a4aed463acb",
+  "e773f75704c3350a7650a968fc5d25e5a57b855da77e6b8c40e40a33b74a5d51",
+  "6a6f1897a8d3025a200017747aed6f5cf2780617ff2d195766c852dd75d9d9c6",
+  "f75d889f55473a64c9e76c270e7631e224c79d4d7533eb836728e303d762bfb6",
+  "3d56c30e3bbd07e397325e6079ed83ba34fbd9d01f7796d0814066d2f513d8b6",
+  "b154e7e95481e2edfa612ca7c548cce2fff6921213dbe92f4f631ea3109e3433",
+  "56d94cc658582256cb1b41efa94a8b3f41f070a02b227d181e5e4da4f8f665b2",
+]);
+
+/** Indexes of AGENTS.md lines that are template text, not project state. */
+export function agentsTemplateLines(lines: string[]): Set<number> {
+  const skip = new Set<number>();
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() !== AGENTS_TEMPLATE_BEGIN) continue;
+    const end = lines.findIndex((l, j) => j > i && l.trim() === AGENTS_TEMPLATE_END);
+    if (end < 0) break;
+    for (let j = i; j <= end; j++) skip.add(j);
+    i = end;
+  }
+  lines.forEach((l, i) => {
+    const t = l.trim();
+    if (t && KNOWN_TEMPLATE_LINES.has(createHash("sha256").update(t).digest("hex"))) skip.add(i);
+  });
+  return skip;
+}
 
 const MAX_LINES_PER_FILE = 2000;
 const MAX_FILE_BYTES = 1_000_000;
@@ -133,6 +172,10 @@ export const GIT_SAFE_CONFIG: readonly string[] = [
   "-c", "core.fsmonitor=false",
   "-c", `core.hooksPath=${devNull}`,
   "-c", "log.showSignature=false",
+  // `git diff` (worktree hash, repo snapshot) would run an
+  // external diff program or a textconv filter named in the repo's config.
+  // The diff call also passes --no-ext-diff --no-textconv.
+  "-c", "diff.external=",
 ];
 
 // Run a read-only git command scoped to the repo. Returns trimmed non-empty
@@ -200,7 +243,8 @@ function isFolderScope(scope: string): boolean {
 // the config cannot be listed: the caller uses this to decide whether running
 // Git is safe, so "unknown" must count as "yes".
 export function folderHasPromisorConfig(root: string): boolean {
-  const names = listConfigNames(root, "^(extensions\\.partialclone|remote\\..*\\.promisor)$");
+  // remote.<n>.partialclonefilter set alone also makes Git treat the remote as a promisor
+  const names = listConfigNames(root, "^(extensions\\.partialclone|remote\\..*\\.(promisor|partialclonefilter))$");
   if (names === null) return true;
   return names.some(({ scope }) => isFolderScope(scope));
 }
@@ -226,7 +270,7 @@ export const LAZY_FETCH_SKIP_WARNING =
 // Blank each filter driver that comes from the folder itself. Returns null
 // when the list cannot be read, or a driver name cannot be overridden safely
 // on the command line; the caller must then not run `git status` at all.
-function repoFilterOverrides(root: string): string[] | null {
+export function repoFilterOverrides(root: string): string[] | null {
   const names = listConfigNames(root, "^filter\\..*\\.(clean|smudge|process)$");
   if (names === null) return null;
   const overrides: string[] = [];
@@ -324,7 +368,9 @@ export function scanProjectEvidence(
     if (lines.length > MAX_LINES_PER_FILE) {
       result.warnings.push(`${name} is large (${lines.length} lines); scanned first ${MAX_LINES_PER_FILE}.`);
     }
-    for (const raw of lines.slice(0, MAX_LINES_PER_FILE)) {
+    const templateLines = /^agents\.md$/i.test(name) ? agentsTemplateLines(lines) : new Set<number>();
+    for (const [i, raw] of lines.slice(0, MAX_LINES_PER_FILE).entries()) {
+      if (templateLines.has(i)) continue;
       for (const { re, bucket } of MARKERS) {
         if (re.test(raw)) {
           const arr = result[bucket] as string[];

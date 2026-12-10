@@ -108,16 +108,16 @@ Use the fixed format from `/brain <entity>`:
 
 After a successful write, return the resulting record's key fields (`id`, `date`, summary) in one short paragraph. Do not paraphrase the entire object.
 
-### `decision_check` / `/reconcile` results — three output tiers (dec-052 + dec-mpungjpq-1b47)
+### `decision_check` / `/brain:reconcile` results — three output tiers
 
-General output stays human-first with no jargon (dec-052 governs every tool). Decision-review surfaces — `decision_check` review-trigger rendering and `/reconcile` — are a **scoped exception** (dec-mpungjpq-1b47): they stay human-first but keep **one light technical line** inline, because their job is helping a developer judge a decision, and seeing the machinery that fired builds trust. Full machinery still hides behind a flag. Three tiers:
+General output stays human-first with no jargon (this governs every tool). Decision-review surfaces — `decision_check` review-trigger rendering and `/brain:reconcile` — are a **scoped exception**: they stay human-first but keep **one light technical line** inline, because their job is helping a developer judge a decision, and seeing the machinery that fired builds trust. Full machinery still hides behind a flag. Three tiers:
 
 1. **Default (human first)** — `clear` with nothing flagged → say so in one line and proceed. When there are `conflicts` or `review_triggered` items, lead with a plain-language line composed from the item's fields (`decision`, `assumptions`, the user's current ask). For a `conflict`, name what it contradicts and ask before proceeding; if `also_conflicts: true` (a conflict the decision anticipated as a revisit), frame it as a decision review, not a blockage.
 
-2. **Decision-review (human first + one light technical line)** — beneath the plain line, add a single inline line naming the concrete signal — the matched condition, the version, the concept term. Not a field dump. This tier applies to `/reconcile` and `decision_check` review-trigger output only; `/focus`, `/decide`, `/wrap`, `/brain` stay tier 1.
+2. **Decision-review (human first + one light technical line)** — beneath the plain line, add a single inline line naming the concrete signal — the matched condition, the version, the concept term. Not a field dump. This tier applies to `/brain:reconcile` and `decision_check` review-trigger output only; `/brain:focus`, `/brain:decide`, `/brain:wrap`, `/brain` stay tier 1.
 
 ```
-Quick check: we decided "local-only storage" assuming single-machine use.
+Quick check: we decided "local-only storage" assuming single-computer use.
 Since you're asking about laptop + desktop, that decision may need an update.
 Matched condition: invalidate_if = "user asks to sync across machines"
 ```
@@ -160,12 +160,13 @@ If the user asks "what should I work on" / "what's the state of X" / "is this de
 
 ## Command vocabulary
 
-Slash commands (`/brain`, `/focus`, etc.) are a Claude-Code-specific feature and do not exist in Copilot, JetBrains, etc. To give the same UX in any client, treat these **bare keywords** as command shortcuts when the user types them in chat. Match the leading word case-insensitively; ignore extra surrounding text only if it's clearly a clarifier.
+Slash commands (`/brain`, `/brain:focus`, etc.) are a Claude-Code-specific feature and do not exist in Copilot, JetBrains, etc. To give the same UX in any client, treat these **bare keywords** as command shortcuts when the user types them in chat. Match the leading word case-insensitively; ignore extra surrounding text only if it's clearly a clarifier.
 
 | Keyword | Run | Output |
 |---|---|---|
 | `brain` (no arg) | `entity_read()` + `pattern_detect()` + `focus_get(max_results=3)` | Master overview table (see Output formatting) |
 | `brain <entity-id>` | `entity_read(entity_id)` + `plan_read(entity_id)` + `decision_check("scan", entity_id)` | Single-entity card (see Output formatting) |
+| `start` or `start <project>` | `session_bootstrap(cwd=<this folder>, report="start")`, then the steps it returns (the start-report block of `templates/commands/start.md`) | The `start` report: goal + progress, what needs your decision, what the agent can do now, since last time, one place to start |
 | `focus` | Obtain the client-visible workspace path first (client metadata or `pwd` in the active workspace), then `context_resolve(user_message, files_touched=[client workspace path])`; if resolved → `project_evidence_scan(root_path=workspace, entity_id=<matched>)` → `focus_get(entity_id=<matched>)`. Otherwise → `focus_get(max_results=3)` (global). | Operating brief (FOCUS NOW / human-needed / agent-safe / do-not-touch / evidence used) when evidence exists, else scoped/global priorities table + do-not-do + staleness alerts. Response always shows `Scope: <name>` or `Scope: global`. |
 | `focus --global` or `focus all` | `focus_get(max_results=3)` | Force global priorities even when inside a project folder. |
 | `focus <constraints>` | Obtain the client-visible workspace path, then `context_resolve(user_message, files_touched=[client workspace path])`; if resolved → `project_evidence_scan(root_path=workspace, entity_id=<matched>)` → `focus_get(entity_id=<matched>, constraints)`. Otherwise → `focus_get(constraints)` global. | Same, scoped by constraints (e.g. "only 2 hours", "low energy") |
@@ -177,7 +178,7 @@ Slash commands (`/brain`, `/focus`, etc.) are a Claude-Code-specific feature and
 | `graph` or `graph <entity>` | `entity_read()` to walk `related_entities` | ASCII relationship graph |
 | `strategy <question>` | `semantic_recall(question)` + `decision_check(question)` | Decision-framework analysis |
 
-If the user types `/brain` or `/focus` etc. in a client that doesn't support custom slash commands, treat the leading `/` as a hint and run the matching command anyway.
+If the user types `/brain` or `/brain:focus` etc. in a client that doesn't support custom slash commands, treat the leading `/` as a hint and run the matching command anyway.
 
 ---
 

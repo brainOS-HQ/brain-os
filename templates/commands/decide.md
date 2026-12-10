@@ -2,7 +2,7 @@
 
 Capture a strategic decision so it never gets lost or reopened accidentally.
 
-This is not `/strategy` (which helps you think a decision through). This captures the decision after it's been made.
+This is not `/brain:strategy` (which helps you think a decision through). This captures the decision after it's been made.
 
 ## REQUIRED FIRST READ
 

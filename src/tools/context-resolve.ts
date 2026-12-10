@@ -87,7 +87,7 @@ function formSpecificity(form: string): number {
   // Filter single-char tokens (e.g. the "s" from "Acme's" splitting on apostrophe)
   // so possessives don't inflate specificity over clean two-word names.
   const tokens = form.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2);
-  // Phrase length is the real disambiguator ("acme hackathon" beats "acme").
+  // Phrase length is the real disambiguator ("acme offsite" beats "acme").
   // Equal-length names stay ambiguous; this is a router, not a guesser.
   return tokens.length;
 }
@@ -133,9 +133,22 @@ function resolved(
   };
 }
 
+/**
+ * Scope guard options, passed only by the context_resolve tool:
+ * linkedEntityId = the folder's linked project, a tier below an explicit id,
+ * a named project and an active mission, above files and the weak tiers;
+ * explicitOnly = the folder link is in doubt, so only those explicit tiers run.
+ * entity_update's own context check passes none.
+ */
+export interface FolderSignal {
+  linkedEntityId?: string;
+  explicitOnly?: boolean;
+}
+
 export async function resolveContext(
   input: ContextResolveInput,
   ctx: ToolContext,
+  folder: FolderSignal = {},
 ): Promise<ContextResolveResult> {
   const entities: Entity[] = await ctx.storage.listEntities();
   const byId = new Map(entities.map((e) => [e.id, e]));
@@ -238,17 +251,28 @@ export async function resolveContext(
     }
   }
 
+  // ── TIER 3b: the folder's linked project (scope guard) ────────────────────
+  if (!result && folder.linkedEntityId) {
+    const e = byId.get(folder.linkedEntityId);
+    if (e) {
+      evidence.push("This session's folder is linked to this project (brain-os link).");
+      result = resolved(e, 0.9, "linked_folder", `This folder is linked to ${e.name}.`, evidence);
+    }
+  }
+  // A folder link in doubt: no weaker guess, no candidate list (fail narrow).
+  const weakTiers = !folder.explicitOnly;
+
   // ── TIER 4: files touched / repo metadata ─────────────────────────────────
-  if (!result && fileMatches.size === 1) {
+  if (!result && weakTiers && fileMatches.size === 1) {
     const e = byId.get([...fileMatches][0])!;
     evidence.push(`files_touched resolve to ${e.name} by path segment.`);
     result = resolved(e, 0.6, "files_touched", `No explicit mention; files point at ${e.name}.`, evidence);
-  } else if (!result && fileMatches.size > 1) {
+  } else if (!result && weakTiers && fileMatches.size > 1) {
     for (const id of fileMatches) ambiguity.push(`files_touched also match "${byId.get(id)?.name ?? id}".`);
   }
 
   // ── TIER 7: lexical similarity (weakest — capped below "proceed silently") ─
-  if (!result && message) {
+  if (!result && weakTiers && message) {
     const msgTokens = new Set(tokenize(message));
     const scored = entities
       .map((e) => {
@@ -288,7 +312,7 @@ export async function resolveContext(
   }
 
   // ── Fallback: exactly one active entity in play ───────────────────────────
-  if (!result) {
+  if (!result && weakTiers) {
     const active = entities.filter(isActive);
     if (active.length === 1) {
       evidence.push("No message/file signal, but exactly one active entity exists.");

@@ -34,7 +34,7 @@ const POLICY: PolicyRule[] = [
     condition: (a) => a.boundary_crossed === "private_to_public",
     decision: "block",
     message:
-      "This action moves private Brain OS state (decisions, roadmap, architecture) into a public location. " +
+      "This action moves private BrainOS state (decisions, roadmap, architecture) into a public location. " +
       "Public git history is hard to undo. Confirm explicitly before continuing.",
     required_confirmation: "explicit",
   },
@@ -105,7 +105,7 @@ const POLICY: PolicyRule[] = [
     condition: (a) => a.risk_level === "not_assessed",
     decision: "not_assessed",
     message:
-      "No Brain OS rule matched this action, so Brain OS has no opinion on it. This is not approval. " +
+      "No BrainOS rule matched this action, so BrainOS has no opinion on it. This is not approval. " +
       "Use your own judgment and your host's normal confirmation rules.",
   },
   {
